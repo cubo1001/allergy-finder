@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f7d6d">
+<title>外食アレルギーさがし</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root {
+    --bg: #f6f7f5; --card: #fff; --ink: #1f2a27; --sub: #5d6b67; --line: #dfe4e1;
+    --main: #2f7d6d; --main-soft: #e3f1ed; --warn: #c0392b; --warn-soft: #fbe9e7;
+    --mid: #a8650f; --mid-soft: #fdf3e1;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    font-size: 16px; line-height: 1.5; padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--main); color: #fff;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 12px; display: flex; align-items: center; gap: 8px;
+  }
+  header h1 { font-size: 18px; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header button { background: rgba(255,255,255,.18); color: #fff; border: 0; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: #fff; border-top: 1px solid var(--line);
+    display: flex; padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav.tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 10px 4px; font-size: 13px; color: var(--sub); }
+  nav.tabs button b { display: block; font-size: 20px; line-height: 1.1; }
+  nav.tabs button.on { color: var(--main); font-weight: 700; }
+  button {
+    font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
+    color: var(--ink); padding: 10px 14px; cursor: pointer; min-height: 44px;
+  }
+  button:disabled { opacity: .5; }
+  button.primary { background: var(--main); color: #fff; border-color: var(--main); }
+  button.danger { color: var(--warn); border-color: #f0c4bf; }
+  button.link { border: 0; background: none; color: var(--main); padding: 8px 4px; min-height: 0; }
+  a { color: var(--main); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .empty { text-align: center; color: var(--sub); padding: 32px 16px; }
+  .meta { color: var(--sub); font-size: 14px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; color: var(--sub); }
+  h2:first-child { margin-top: 0; }
+  h2 small { font-weight: normal; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff;
+    min-height: 36px; cursor: pointer;
+  }
+  .chip.on { background: var(--warn-soft); border-color: #f0c4bf; color: var(--warn); font-weight: 700; }
+  .chip.member.on { background: var(--main-soft); border-color: #b9dcd3; color: var(--main); }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); }
+  .tag.mid { background: var(--mid-soft); color: var(--mid); }
+  .tag.ok { background: var(--main-soft); color: var(--main); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; border-radius: 0; }
+  .seg button.on { background: var(--main); color: #fff; }
+  select, input[type=text], textarea {
+    width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; min-height: 44px;
+  }
+  textarea { min-height: 72px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  label.check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; padding: 6px 0; }
+  label.check input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+  .notice { background: var(--mid-soft); border: 1px solid #f0dcb4; color: #6b4a12; border-radius: 12px; padding: 12px 14px; font-size: 13px; margin-bottom: 12px; }
+  .store { cursor: pointer; }
+  .store .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .store .name { font-weight: 700; }
+  .store .count { font-size: 22px; font-weight: 700; color: var(--main); white-space: nowrap; }
+  .store .count small { font-size: 13px; color: var(--sub); font-weight: normal; }
+  .store.zero .count { color: var(--warn); }
+  .menu-item { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+  .menu-item:last-child { border-bottom: 0; }
+  .menu-item .tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex: none; max-width: 45%; }
+  .cat-title { font-weight: 700; font-size: 14px; color: var(--sub); margin: 16px 0 0; }
+  details summary { cursor: pointer; color: var(--sub); font-size: 14px; padding: 8px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .allergen { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .allergen .lv { font-size: 12px; color: var(--sub); }
+  .allergen.lv2 { background: var(--warn-soft); border-color: #f0c4bf; }
+  .allergen.lv2 .lv { color: var(--warn); font-weight: 700; }
+  .allergen.lv1 { background: var(--mid-soft); border-color: #f0dcb4; }
+  .allergen.lv1 .lv { color: var(--mid); font-weight: 700; }
+  .member { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--main-soft); color: var(--main); display: grid; place-items: center; font-weight: 700; flex: none; }
+  .actions { display: flex; gap: 8px; margin-top: 20px; }
+  .actions .primary { flex: 1; }
+  .spinner { width: 28px; height: 28px; border: 3px solid var(--main-soft); border-top-color: var(--main); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .foot { text-align: center; color: var(--sub); font-size: 12px; margin: 24px 0; }
+  .toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <button id="backBtn" hidden aria-label="戻る">←</button>
+  <h1 id="title">外食アレルギーさがし</h1>
+</header>
+<main id="app"></main>
+<nav class="tabs">
+  <button data-tab="search"><b>📍</b>お店をさがす</button>
+  <button data-tab="chains"><b>🍽</b>チェーン別</button>
+  <button data-tab="family"><b>👪</b>家族</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script src="stores.js"></script>
+<script>
+const A = window.ALLERGENS;                       // 28品目
+const REQUIRED = A.slice(0, 8);
+const RECOMMENDED = A.slice(8);
+const LEVELS = ["", "少量可", "除去"];
+const KEY = "allergy-notebook-v1";
+const PREFS = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
+
+// ---------- 状態 ----------
+let state = load();
+state.members ||= [];
+state.search ||= { avoid: [], memberIds: [], strict: false, mode: "here", radius: 3, pref: "東京都", city: "" };
+let view = { name: "search" };
+let draft = null;
+let results = null;        // { label, stores: [...] }
+let searching = false;
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function toast(msg) {
+  const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1800);
+}
+function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+
+// ---------- 判定 ----------
+// 選んだアレルゲン（28品目のindex）
+function avoidIdx() { return state.search.avoid.map(n => A.indexOf(n)).filter(i => i >= 0); }
+// item = [名前, 分類, 含むidx[], 混入idx[]]
+function judge(chain, item, avoid) {
+  const hit = avoid.filter(i => item[2].includes(i));
+  const maybe = avoid.filter(i => item[3].includes(i));
+  const unknown = avoid.filter(i => !chain.covered.includes(i));
+  let ok = hit.length === 0 && unknown.length === 0 && !(state.search.strict && maybe.length);
+  return { ok, hit, maybe, unknown };
+}
+function chainStats(chain) {
+  const avoid = avoidIdx();
+  let ok = 0;
+  for (const it of chain.items) if (judge(chain, it, avoid).ok) ok++;
+  return { ok, total: chain.items.length, unknown: avoid.filter(i => !chain.covered.includes(i)) };
+}
+
+// ---------- 店舗検索（店舗位置は stores.js に内蔵。市区町村の範囲だけ Nominatim で調べる） ----------
+function allStores() {
+  return (allStores.cache ||= STORES.map(([ci, lat, lon, br]) => ({
+    chain: CHAINS[ci], lat, lon, name: CHAINS[ci].name + (br ? " " + br : ""), dist: null })));
+}
+// 点が多角形の中にあるか（GeoJSON Polygon / MultiPolygon）
+function inRing(lon, lat, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function inGeo(lon, lat, g) {
+  const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+  return polys.some(p => inRing(lon, lat, p[0]) && !p.slice(1).some(h => inRing(lon, lat, h)));
+}
+async function findCity(pref, city) {
+  const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
+    format: "jsonv2", polygon_geojson: "1", polygon_threshold: "0.0003", countrycodes: "jp",
+    "accept-language": "ja", limit: "5", q: `${city}, ${pref}` });
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("地名の検索に失敗しました（" + r.status + "）。少し待ってからもう一度お試しください。");
+  const list = await r.json();
+  const core = pref === "北海道" ? pref : pref.replace(/[都府県]$/, "");   // 「東京都」は「東京」と表記されることがある
+  return list.find(x => x.geojson && /Polygon/.test(x.geojson.type) && (x.display_name || "").includes(core)) || null;
+}
+function distKm(a, b, c, d) {
+  const R = 6371, r = Math.PI / 180;
+  const x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function getPosition() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error("この端末では現在地が使えません"));
+    navigator.geolocation.getCurrentPosition(p => res(p.coords), e => rej(new Error(
+      e.code === 1 ? "現在地の利用が許可されていません。ブラウザの設定で位置情報を許可してください。" : "現在地を取得できませんでした")),
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+  });
+}
+async function runSearch() {
+  const s = state.search;
+  searching = true; results = null; rerender();
+  try {
+    let label, stores;
+    if (s.mode === "here") {
+      const p = await getPosition();
+      stores = allStores().map(st => ({ ...st, dist: distKm(p.latitude, p.longitude, st.lat, st.lon) }))
+        .filter(st => st.dist <= s.radius).sort((a, b) => a.dist - b.dist);
+      label = `現在地から ${s.radius}km 以内`;
+    } else {
+      const city = s.city.trim();
+      if (!city) throw new Error("市区町村名を入力してください");
+      const area = await findCity(s.pref, city);
+      if (!area) throw new Error(`「${s.pref} ${city}」が見つかりませんでした。「〇〇市」「〇〇区」「〇〇町」のように入力してください。`);
+      const [s1, n1, w1, e1] = area.boundingbox.map(Number);
+      stores = allStores().filter(st => st.lat >= s1 && st.lat <= n1 && st.lon >= w1 && st.lon <= e1 && inGeo(st.lon, st.lat, area.geojson))
+        .sort((a, b) => a.chain.name.localeCompare(b.chain.name, "ja") || a.name.localeCompare(b.name, "ja"));
+      label = `${s.pref} ${city}`;
+    }
+    results = { label, stores, grouped: s.mode === "city" };
+  } catch (e) {
+    results = { error: e.message || String(e) };
+  }
+  searching = false; rerender();
+}
+
+// ---------- 画面: 共通パーツ ----------
+function allergenPicker() {
+  const s = state.search;
+  const membersHtml = state.members.length ? `
+    <h2>だれが食べる？</h2>
+    <div class="chips">${state.members.map(m => `<button class="chip member ${s.memberIds.includes(m.id) ? "on" : ""}" data-member="${m.id}">${esc(m.name)}</button>`).join("")}</div>` : "";
+  const chip = n => `<button class="chip ${s.avoid.includes(n) ? "on" : ""}" data-avoid="${esc(n)}">${esc(n)}</button>`;
+  return `
+    ${membersHtml}
+    <h2>避けたい食材 <small>（${s.avoid.length ? s.avoid.length + "品目を選択中" : "タップで選択"}）</small></h2>
+    <div class="chips">${REQUIRED.map(chip).join("")}</div>
+    <details ${RECOMMENDED.some(n => s.avoid.includes(n)) ? "open" : ""}><summary>そのほかの20品目</summary>
+      <div class="chips">${RECOMMENDED.map(chip).join("")}</div></details>
+    <label class="check"><input type="checkbox" id="strict" ${s.strict ? "checked" : ""}>
+      <span>混入の可能性があるもの（同じ調理器具・揚げ油・工場ラインなど）も除く</span></label>`;
+}
+function bindPicker() {
+  const s = state.search;
+  document.querySelectorAll("[data-avoid]").forEach(el => el.onclick = () => {
+    const n = el.dataset.avoid;
+    s.avoid = s.avoid.includes(n) ? s.avoid.filter(x => x !== n) : [...s.avoid, n];
+    save(); rerender();
+  });
+  document.querySelectorAll("[data-member]").forEach(el => el.onclick = () => {
+    const id = el.dataset.member;
+    s.memberIds = s.memberIds.includes(id) ? s.memberIds.filter(x => x !== id) : [...s.memberIds, id];
+    // 選んだ家族の「除去」アレルゲンを合わせる（少量可は除外対象にしない）
+    const set = new Set();
+    state.members.filter(m => s.memberIds.includes(m.id)).forEach(m =>
+      Object.entries(m.allergens || {}).forEach(([k, v]) => { if (v === 2 && A.includes(k)) set.add(k); }));
+    s.avoid = A.filter(n => set.has(n));
+    save(); rerender();
+  });
+  const st = document.getElementById("strict");
+  if (st) st.onchange = () => { s.strict = st.checked; save(); rerender(); };
+}
+const NOTICE = `<div class="notice">⚠️ 各チェーンの公式アレルゲン情報をもとにした目安です。メニューや原材料は変わることがあります。<b>注文前に必ずお店で確認してください。</b>症状が重い方は医師にご相談ください。</div>`;
+
+// ---------- 画面 ----------
+function render() {
+  const app = document.getElementById("app");
+  const back = document.getElementById("backBtn");
+  const title = document.getElementById("title");
+  const tab = ["search", "store"].includes(view.name) ? "search" : ["chains", "chain"].includes(view.name) ? "chains" : "family";
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  back.hidden = !["store", "chain", "detail", "edit"].includes(view.name);
+  const s = state.search;
+
+  if (view.name === "search") {
+    title.textContent = "外食アレルギーさがし";
+    let res = "";
+    if (searching) res = `<div class="empty"><div class="spinner"></div>お店をさがしています…</div>`;
+    else if (results?.error) res = `<div class="card" style="color:var(--warn)">${esc(results.error)}</div>`;
+    else if (results) {
+      const avoid = avoidIdx();
+      // 市区町村検索はチェーンごとにまとめる（メニューはチェーン共通のため）
+      const groups = [];
+      if (results.grouped) {
+        for (const st of results.stores) {
+          let g = groups.find(x => x.chain === st.chain);
+          if (!g) groups.push(g = { chain: st.chain, n: 0 });
+          g.n++;
+        }
+        groups.forEach(g => g.stats = chainStats(g.chain));
+        groups.sort((a, b) => b.stats.ok / b.stats.total - a.stats.ok / a.stats.total);
+      }
+      res = `<h2>${esc(results.label)}：${results.stores.length}店</h2>` + (avoid.length ? "" : `<div class="notice">避けたい食材を選ぶと、食べられるメニュー数が表示されます。</div>`) +
+        (results.grouped && groups.length ? groups.map(g => `
+          <div class="card store ${avoid.length && !g.stats.ok ? "zero" : ""}" data-group="${g.chain.id}">
+            <div class="top"><div class="name">${esc(g.chain.name)}</div>
+              <div class="count">${avoid.length ? `${g.stats.ok}<small> / ${g.stats.total}品</small>` : `<small>${g.stats.total}品</small>`}</div></div>
+            <div class="meta">${esc(g.chain.genre)} ・ このエリアに${g.n}店</div>
+            ${g.stats.unknown.length ? `<div style="margin-top:6px"><span class="tag mid">${g.stats.unknown.map(i => esc(A[i])).join("・")}は情報なし</span></div>` : ""}
+          </div>`).join("") :
+        results.stores.length ? results.stores.map((st, i) => {
+          const c = chainStats(st.chain);
+          return `<div class="card store ${avoid.length && !c.ok ? "zero" : ""}" data-store="${i}">
+            <div class="top"><div class="name">${esc(st.name)}</div>
+              <div class="count">${avoid.length ? `${c.ok}<small> / ${c.total}品</small>` : `<small>${c.total}品</small>`}</div></div>
+            <div class="meta">${esc(st.chain.genre)}${st.dist != null ? ` ・ ${st.dist < 1 ? Math.round(st.dist * 1000) + "m" : st.dist.toFixed(1) + "km"}` : ""}${st.addr ? " ・ " + esc(st.addr) : ""}</div>
+            ${c.unknown.length ? `<div style="margin-top:6px"><span class="tag mid">${c.unknown.map(i => esc(A[i])).join("・")}は情報なし</span></div>` : ""}
+          </div>`;
+        }).join("") : `<div class="empty">対応チェーンのお店が見つかりませんでした。<br>範囲を広げるか、別の地域で試してください。</div>`) +
+        `<p class="foot">店舗位置：© OpenStreetMap contributors（${esc(window.STORES_UPDATED)}時点。実際の店舗の一部が載っていないことがあります）</p>`;
+    }
+    app.innerHTML = `
+      <div class="card">${allergenPicker()}</div>
+      <div class="card">
+        <h2>どこでさがす？</h2>
+        <div class="seg"><button data-mode="here" class="${s.mode === "here" ? "on" : ""}">現在地の近く</button><button data-mode="city" class="${s.mode === "city" ? "on" : ""}">市区町村で</button></div>
+        <div style="margin-top:12px">${s.mode === "here" ? `
+          <select id="radius">${[1, 3, 5, 10].map(r => `<option value="${r}" ${s.radius === r ? "selected" : ""}>${r}km 以内</option>`).join("")}</select>` : `
+          <div class="row"><select id="pref" style="flex:0 0 40%">${PREFS.map(p => `<option ${s.pref === p ? "selected" : ""}>${p}</option>`).join("")}</select>
+          <input type="text" id="city" value="${esc(s.city)}" placeholder="例：世田谷区、横浜市"></div>`}</div>
+        <button class="primary" id="go" style="width:100%;margin-top:12px" ${searching ? "disabled" : ""}>この条件でさがす</button>
+      </div>
+      ${results && !results.error ? NOTICE : ""}
+      ${res}`;
+    bindPicker();
+    document.querySelectorAll("[data-mode]").forEach(el => el.onclick = () => { s.mode = el.dataset.mode; save(); rerender(); });
+    const r = document.getElementById("radius"); if (r) r.onchange = () => { s.radius = +r.value; save(); };
+    const p = document.getElementById("pref"); if (p) p.onchange = () => { s.pref = p.value; save(); };
+    const c = document.getElementById("city"); if (c) {
+      c.oninput = () => { s.city = c.value; save(); };
+      c.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) runSearch(); };
+    }
+    document.getElementById("go").onclick = runSearch;
+    document.querySelectorAll("[data-store]").forEach(el => el.onclick = () => go({ name: "store", i: +el.dataset.store }));
+    document.querySelectorAll("[data-group]").forEach(el => el.onclick = () => go({ name: "store", group: el.dataset.group }));
+    return;
+  }
+
+  if (view.name === "store" || view.name === "chain") {
+    const st = view.name === "store" && view.i != null ? results?.stores[view.i] : null;
+    const chain = st ? st.chain : CHAINS.find(c => c.id === (view.group || view.id));
+    if (!chain) return go({ name: "search" });
+    const areaStores = view.group ? (results?.stores || []).filter(x => x.chain === chain) : [];
+    title.textContent = st ? st.name : chain.name;
+    const mapLink = x => `https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lon}`;
+    const avoid = avoidIdx();
+    const okItems = [], ngItems = [];
+    for (const it of chain.items) (judge(chain, it, avoid).ok ? okItems : ngItems).push(it);
+    const unknown = avoid.filter(i => !chain.covered.includes(i));
+    const itemRow = (it, showHit) => {
+      const j = judge(chain, it, avoid);
+      const tags = showHit
+        ? j.hit.map(i => `<span class="tag">${esc(A[i])}</span>`).join("") + (state.search.strict ? j.maybe.map(i => `<span class="tag mid">${esc(A[i])}混入可能性</span>`).join("") : "")
+        : j.maybe.map(i => `<span class="tag mid">${esc(A[i])}混入の可能性</span>`).join("");
+      return `<div class="menu-item"><span>${esc(it[0])}</span><span class="tags">${tags}</span></div>`;
+    };
+    const grouped = list => {
+      const g = new Map(); list.forEach(it => { const k = it[1] || "その他"; if (!g.has(k)) g.set(k, []); g.get(k).push(it); });
+      return [...g].map(([k, v]) => `<div class="cat-title">${esc(k)}（${v.length}）</div>${v.map(it => itemRow(it, list === ngItems)).join("")}`).join("");
+    };
+    const mapUrl = st && st.lat ? `https://www.google.com/maps/search/?api=1&query=${st.lat},${st.lon}` : null;
+    app.innerHTML = `
+      ${view.name === "chain" ? `<div class="card">${allergenPicker()}</div>` : ""}
+      ${NOTICE}
+      <div class="card">
+        <div class="meta">${esc(chain.name)}・${esc(chain.genre)}</div>
+        ${st ? `<div style="font-weight:700;font-size:18px">${esc(st.name)}</div>` : ""}
+        <div style="margin-top:6px">
+          ${avoid.length ? `<b>${avoid.map(i => esc(A[i])).join("・")}</b> を使っていないメニュー：<b style="color:var(--main);font-size:20px">${okItems.length}</b> / ${chain.items.length}品` : "避けたい食材が選ばれていません。"}
+        </div>
+        ${unknown.length ? `<div class="notice" style="margin:10px 0 0">このチェーンの公式情報には <b>${unknown.map(i => esc(A[i])).join("・")}</b> の記載がないため判定できません。</div>` : ""}
+        ${chain.note ? `<div class="meta" style="margin-top:8px">※${esc(chain.note)}</div>` : ""}
+        ${!chain.contam ? `<div class="meta" style="margin-top:4px">※このチェーンは混入の可能性を公開していません（調理器具は共用）</div>` : ""}
+        <div class="meta" style="margin-top:8px">情報元：<a href="${esc(chain.url)}" target="_blank" rel="noopener">公式アレルゲン情報</a>（${esc(chain.updated)}）
+          ${mapUrl ? ` ・ <a href="${mapUrl}" target="_blank" rel="noopener">地図で開く</a>` : ""}</div>
+      </div>
+      ${areaStores.length ? `<details><summary>${esc(results.label)}の${esc(chain.name)}（${areaStores.length}店）</summary><div class="card">
+        ${areaStores.map(x => `<div class="menu-item"><span>${esc(x.name)}</span><a href="${mapLink(x)}" target="_blank" rel="noopener">地図</a></div>`).join("")}
+      </div></details>` : ""}
+      ${avoid.length ? `
+        <h2>食べられるメニュー（${okItems.length}品）</h2>
+        <div class="card">${okItems.length ? grouped(okItems) : '<div class="empty">該当するメニューがありません</div>'}</div>
+        <details><summary>避けたい食材を含むメニュー（${ngItems.length}品）を見る</summary><div class="card">${grouped(ngItems)}</div></details>`
+      : `<div class="card">${grouped(chain.items)}</div>`}`;
+    if (view.name === "chain") bindPicker();
+    return;
+  }
+
+  if (view.name === "chains") {
+    title.textContent = "チェーン別メニュー";
+    const avoid = avoidIdx();
+    const genres = [...new Set(CHAINS.map(c => c.genre))];
+    app.innerHTML = `<div class="card">${allergenPicker()}</div>` + genres.map(g => `
+      <h2>${esc(g)}</h2>
+      ${CHAINS.filter(c => c.genre === g).map(c => {
+        const st = chainStats(c);
+        return `<div class="card store ${avoid.length && !st.ok ? "zero" : ""}" data-chain="${c.id}">
+          <div class="top"><div class="name">${esc(c.name)}</div>
+          <div class="count">${avoid.length ? `${st.ok}<small> / ${st.total}品</small>` : `<small>${st.total}品</small>`}</div></div>
+          ${st.unknown.length ? `<span class="tag mid">${st.unknown.map(i => esc(A[i])).join("・")}は情報なし</span>` : ""}
+        </div>`; }).join("")}`).join("") +
+      `<p class="foot">対応チェーンは順次追加予定です。</p>`;
+    bindPicker();
+    document.querySelectorAll("[data-chain]").forEach(el => el.onclick = () => go({ name: "chain", id: el.dataset.chain }));
+    return;
+  }
+
+  // ----- 家族（アレルゲン登録） -----
+  if (view.name === "family") {
+    title.textContent = "家族のアレルゲン";
+    app.innerHTML = (state.members.length
+      ? state.members.map(m => {
+          const items = Object.entries(m.allergens || {}).filter(([, v]) => v > 0).map(([k, v]) => ({ k, v }))
+            .concat((m.custom || []).map(c => ({ k: c.name, v: c.lv }))).sort((a, b) => b.v - a.v);
+          return `<div class="card member" data-id="${m.id}"><div class="avatar">${esc(m.name.slice(0, 1))}</div>
+            <div style="flex:1;min-width:0"><div style="font-weight:700">${esc(m.name)}</div>
+            <div class="chips" style="margin-top:6px">${items.length ? items.map(i => `<span class="tag ${i.v === 1 ? "mid" : ""}">${esc(i.k)}${i.v === 1 ? "（少量可）" : ""}</span>`).join("") : '<span class="meta">登録なし</span>'}</div></div></div>`;
+        }).join("")
+      : '<div class="empty">家族のアレルゲンを登録しておくと、<br>お店さがしで「だれが食べる？」を選ぶだけで条件が入ります。</div>')
+      + '<button class="primary" id="addBtn" style="width:100%">＋ 家族を追加</button>'
+      + '<p class="foot">データはこの端末のブラウザ内だけに保存されます。</p>';
+    app.querySelectorAll(".member").forEach(el => el.onclick = () => go({ name: "detail", id: el.dataset.id }));
+    document.getElementById("addBtn").onclick = () => { draft = { id: uid(), name: "", allergens: {}, custom: [], note: "" }; go({ name: "edit", isNew: true }); };
+    return;
+  }
+
+  if (view.name === "detail") {
+    const m = state.members.find(x => x.id === view.id);
+    if (!m) return go({ name: "family" });
+    title.textContent = m.name;
+    const items = Object.entries(m.allergens || {}).filter(([, v]) => v > 0).map(([k, v]) => ({ k, v })).concat((m.custom || []).map(c => ({ k: c.name, v: c.lv })));
+    const strict = items.filter(i => i.v === 2), mid = items.filter(i => i.v === 1);
+    app.innerHTML = `
+      <div class="card"><div class="meta" style="color:var(--warn)">食べられないもの（完全除去）</div>
+        <div style="font-size:20px;font-weight:700">${strict.length ? strict.map(i => esc(i.k)).join("、") : "なし"}</div></div>
+      ${mid.length ? `<div class="card"><div class="meta" style="color:var(--mid)">少量なら食べられるもの</div><div style="font-size:20px;font-weight:700">${mid.map(i => esc(i.k)).join("、")}</div></div>` : ""}
+      ${m.note ? `<div class="card"><div class="meta">メモ</div><div style="white-space:pre-wrap">${esc(m.note)}</div></div>` : ""}
+      <div class="actions"><button class="primary" id="editBtn">編集する</button></div>`;
+    document.getElementById("editBtn").onclick = () => { draft = JSON.parse(JSON.stringify(m)); draft.custom ||= []; go({ name: "edit", isNew: false }); };
+    return;
+  }
+
+  if (view.name === "edit") {
+    title.textContent = view.isNew ? "家族を追加" : "編集";
+    const btn = n => { const lv = draft.allergens[n] || 0; return `<button class="allergen lv${lv}" data-a="${esc(n)}"><span>${esc(n)}</span><span class="lv">${LEVELS[lv]}</span></button>`; };
+    app.innerHTML = `
+      <label style="display:block;margin-bottom:12px"><span class="meta">名前</span>
+        <input type="text" id="name" value="${esc(draft.name)}" placeholder="例：はなこ" maxlength="30"></label>
+      <p class="meta">タップするたびに「除去」→「少量可」→「なし」と切り替わります。お店さがしでは「除去」の食材を避けます。</p>
+      <h2>特定原材料 <small>（表示義務 8品目）</small></h2><div class="grid">${REQUIRED.map(btn).join("")}</div>
+      <h2>特定原材料に準ずるもの <small>（表示推奨 20品目）</small></h2><div class="grid">${RECOMMENDED.map(btn).join("")}</div>
+      <h2>その他の食品 <small>（メモ用・お店さがしの判定には使われません）</small></h2>
+      <div class="row"><input type="text" id="customName" placeholder="例：トマト" maxlength="30"><button id="customAdd" style="flex:none">追加</button></div>
+      <div>${draft.custom.map((c, i) => `<div class="menu-item"><span>${esc(c.name)}</span><span class="row" style="flex:none">
+        <button class="allergen lv${c.lv}" data-c="${i}" style="min-width:90px"><span class="lv">${LEVELS[c.lv]}</span></button>
+        <button class="link" data-del="${i}">削除</button></span></div>`).join("")}</div>
+      <h2>メモ</h2><textarea id="note" placeholder="例：症状、かかりつけ医、エピペンの有無など">${esc(draft.note)}</textarea>
+      <div class="actions">${view.isNew ? "" : '<button class="danger" id="delBtn">削除</button>'}<button class="primary" id="saveBtn">保存</button></div>`;
+    const keep = () => { draft.name = document.getElementById("name").value; draft.note = document.getElementById("note").value; };
+    app.querySelectorAll("[data-a]").forEach(el => el.onclick = () => {
+      keep(); const n = el.dataset.a, next = ((draft.allergens[n] || 0) + 2) % 3;
+      if (next) draft.allergens[n] = next; else delete draft.allergens[n]; rerender();
+    });
+    app.querySelectorAll("[data-c]").forEach(el => el.onclick = () => { keep(); const c = draft.custom[+el.dataset.c]; c.lv = c.lv === 2 ? 1 : 2; rerender(); });
+    app.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { keep(); draft.custom.splice(+el.dataset.del, 1); rerender(); });
+    const addCustom = () => {
+      keep(); const v = document.getElementById("customName").value.trim(); if (!v) return;
+      if (draft.custom.some(c => c.name === v) || A.includes(v)) return toast("すでにあります");
+      draft.custom.push({ name: v, lv: 2 }); rerender(); document.getElementById("customName").focus();
+    };
+    document.getElementById("customAdd").onclick = addCustom;
+    document.getElementById("customName").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCustom(); };
+    document.getElementById("saveBtn").onclick = () => {
+      keep(); draft.name = draft.name.trim(); if (!draft.name) return toast("名前を入力してください");
+      const i = state.members.findIndex(x => x.id === draft.id);
+      if (i >= 0) state.members[i] = draft; else state.members.push(draft);
+      save(); toast("保存しました"); go({ name: "detail", id: draft.id });
+    };
+    const del = document.getElementById("delBtn");
+    if (del) del.onclick = () => {
+      if (!confirm(`「${draft.name}」を削除しますか？`)) return;
+      state.members = state.members.filter(x => x.id !== draft.id);
+      state.search.memberIds = state.search.memberIds.filter(x => x !== draft.id);
+      save(); toast("削除しました"); go({ name: "family" });
+    };
+  }
+}
+
+document.getElementById("backBtn").onclick = () => {
+  if (view.name === "store") go({ name: "search" });
+  else if (view.name === "chain") go({ name: "chains" });
+  else if (view.name === "edit" && !view.isNew) go({ name: "detail", id: draft.id });
+  else go({ name: "family" });
+};
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => go({ name: b.dataset.tab }));
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+render();
+</script>
+</body>
+</html>

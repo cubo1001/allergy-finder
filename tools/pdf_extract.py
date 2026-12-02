@@ -1,0 +1,74 @@
+"""公式アレルゲンPDFを共通JSONに変換する。 usage: pdf_extract.py <chain_id> <pdf> <out.json>"""
+import sys, json, re, pdfplumber
+
+ALIASES = {
+ "卵":"卵","乳":"乳","乳成分":"乳","小麦":"小麦","えび":"えび","かに":"かに","そば":"そば","ソバ":"そば",
+ "落花生":"落花生","落花生(ピーナッツ)":"落花生","落花生（ピーナッツ）":"落花生","くるみ":"くるみ","クルミ":"くるみ",
+ "アーモンド":"アーモンド","あわび":"あわび","いか":"いか","いくら":"いくら","オレンジ":"オレンジ",
+ "カシューナッツ":"カシューナッツ","キウイ":"キウイフルーツ","キウイフルーツ":"キウイフルーツ","牛肉":"牛肉",
+ "ごま":"ごま","さけ":"さけ","さば":"さば","大豆":"大豆","鶏肉":"鶏肉","バナナ":"バナナ","豚肉":"豚肉",
+ "マカダミアナッツ":"マカダミアナッツ","もも":"もも","モモ":"もも","やまいも":"やまいも","山芋":"やまいも",
+ "りんご":"りんご","ゼラチン":"ゼラチン",
+}
+def norm(s): return re.sub(r"\s+", "", s or "")
+def canon(h):
+    h = norm(h)
+    if h in ALIASES: return ALIASES[h]
+    for k in sorted(ALIASES, key=len, reverse=True):   # 途中で切れた見出し対策
+        if len(h) >= 2 and k.startswith(h) and len(h) >= len(k) - 2: return ALIASES[k]
+    return None
+
+CONF = {
+ "mos":      dict(contains="●", maybe="△▽◇", name_col=0, cat_rows=True),
+ "sushiro":  dict(contains="●", maybe="○", name_col=1, cat_col=0),
+ "kura":     dict(contains="●", maybe="▲", name_col=0),
+ "hama":     dict(contains="●", maybe="△", name_col=1, cat_col=0),
+ "sukiya":   dict(contains="●", maybe="△", name_col=2, cat_col=0),
+ "yoshinoya":dict(contains="○", maybe="▲", name_col=2, carry=True),
+}
+
+def clean_name(s):
+    s = re.sub(r"\s*\n\s*", " ", s or "").strip()
+    s = re.sub(r"※.*$", "", s).strip()
+    s = s.split("／")[0].strip()          # モスの英語名を削除
+    return s
+
+def main(chain, pdf, out):
+    c = CONF[chain]; items = {}; order = []; covered = set()
+    header = None; cat = ""; carry_name = ""
+    with pdfplumber.open(pdf) as p:
+        for page in p.pages:
+            if len(re.findall(r"[぀-ヿ]", page.extract_text() or "")) < 50: continue  # 外国語版ページは除外
+            for t in page.extract_tables():
+                for row in t:
+                    cols = {i: canon(x) for i, x in enumerate(row)}
+                    hits = {i: a for i, a in cols.items() if a}
+                    if len(hits) >= 10:
+                        header = hits; covered |= set(hits.values()); continue
+                    if not header or len(row) <= max(header): continue
+                    raw = row[c["name_col"]] if c["name_col"] < len(row) else ""
+                    name = clean_name(raw)
+                    marks = {header[i]: norm(row[i]) for i in header}
+                    has_marks = any(marks.values())
+                    if c.get("cat_rows") and name.startswith("【"):
+                        cat = name.strip("【】").split("／")[0]; continue
+                    if c.get("carry"):
+                        if name: carry_name = name
+                        elif has_marks or any(norm(x) for x in row[c["name_col"]+1:min(header)]): name = carry_name
+                    if not name or name in ("商品名","メニュー名称","品名","メニュー","Menu item"): continue
+                    if len(name) < 2 or re.search(r"[가-힯]", name) or not re.search(r"[぀-ヿ一-鿿]", name): continue
+                    if c.get("cat_col") is not None: cat = clean_name(row[c["cat_col"]]) or cat
+                    a = {}
+                    for al, m in marks.items():
+                        if any(ch in m for ch in c["contains"]): a[al] = "c"
+                        elif any(ch in m for ch in c["maybe"]): a[al] = "x"
+                    if name not in items:
+                        items[name] = {"n": name, "c": cat, "a": a}; order.append(name)
+                    else:   # サイズ違い等は和集合（含む>可能性）
+                        for al, v in a.items():
+                            if items[name]["a"].get(al) != "c": items[name]["a"][al] = v
+    data = {"chain": chain, "covered": sorted(covered), "items": [items[k] for k in order]}
+    json.dump(data, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    print(chain, "items", len(order), "covered", len(covered))
+
+main(*sys.argv[1:])

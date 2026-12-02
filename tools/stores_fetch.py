@@ -13,29 +13,38 @@ area["ISO3166-1"="JP"]->.jp;
   nwr["amenity"~"restaurant|fast_food|cafe"]["name"~"^({alt})"](area.jp);
 );
 out center tags;"""
-EPS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+EPS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
+# 取得結果は raw キャッシュに保存（同じチェーン構成なら --cached で再利用。混雑時の再取得を避ける）
+import os, hashlib
+RAW = os.path.join(os.path.dirname(os.path.abspath(sys.argv[2])), "out", "osm_raw_" + hashlib.md5(alt.encode()).hexdigest()[:8] + ".json")
 d = None
-for attempt in range(6):
+if "--cached" in sys.argv and os.path.exists(RAW):
+    d = json.load(open(RAW, encoding="utf-8")); print("cached", RAW)
+for attempt in range(0 if d else 8):
     ep = EPS[attempt % len(EPS)]
     try:
         req = urllib.request.Request(ep, data=urllib.parse.urlencode({"data": q}).encode(), headers={"User-Agent": "allergy-finder-builder/0.1"})
-        d = json.load(urllib.request.urlopen(req, timeout=240)); print("ok from", ep); break
+        d = json.load(urllib.request.urlopen(req, timeout=240)); print("ok from", ep)
+        os.makedirs(os.path.dirname(RAW), exist_ok=True); json.dump(d, open(RAW, "w", encoding="utf-8")); break
     except Exception as e:
-        print("retry", ep, e); time.sleep(15)
-if d is None: sys.exit("Overpass に接続できませんでした")
+        print("retry", ep, e); time.sleep(30 * (attempt + 1))
+if d is None: sys.exit("Overpass に接続できませんでした。時間をおいて再実行してください")
 out, seen = [], set()
 for e in d["elements"]:
     if (e["type"], e["id"]) in seen: continue
     seen.add((e["type"], e["id"]))
     t = e.get("tags", {}); b = t.get("brand:ja") or t.get("brand") or ""; n = t.get("name") or t.get("name:ja") or ""
     ci = next((i for i, c in enumerate(chains) if b == c["brand"]), None)
-    if ci is None: ci = next((i for i, c in enumerate(chains) if n.startswith(c["brand"]) or n.startswith(c["name"])), None)
+    # 店名一致は「チェーン名の直後がカタカナでない」ものだけ（「ガストロ◯◯」などの誤一致を防ぐ）
+    def name_match(c):
+        return any(re.match(re.escape(p) + r"(?:コーヒー)?(?![゠-ヿ])", n) for p in (c["brand"], c["name"]))
+    if ci is None: ci = next((i for i, c in enumerate(chains) if name_match(c)), None)
     if ci is None: continue
     lat = e.get("lat") or e.get("center", {}).get("lat"); lon = e.get("lon") or e.get("center", {}).get("lon")
     if lat is None: continue
     # 店名は「チェーン名」を省いて支店名だけにする
     br = t.get("branch") or n
-    for p in (chains[ci]["brand"], chains[ci]["name"]): br = br.replace(p, "")
+    for p in (chains[ci]["brand"] + "コーヒー", chains[ci]["brand"], chains[ci]["name"]): br = br.replace(p, "")
     br = br.strip(" 　・-")
     out.append([ci, round(lat, 5), round(lon, 5), br])
 cnt = {}

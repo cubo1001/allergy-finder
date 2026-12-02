@@ -6,6 +6,7 @@ ALL = ["卵","乳","小麦","えび","かに","そば","落花生","くるみ","
 META = [
  # id, 表示名, ジャンル, OSM brand:ja, 公式URL, 元データ更新日, 混入情報の扱い
  ("saizeriya","サイゼリヤ","ファミレス","サイゼリヤ","https://allergy.saizeriya.co.jp/","2026-11-23","原材料のみ掲載（調理器具は共用）"),
+ ("gusto","ガスト","ファミレス","ガスト","https://allergy.skylark.co.jp/chart?brand=010016&shop=&usage=1","2026-12-02取得","店内メニュー。公開は特定原材料9品目のみ。選択ソース・ドレッシング等は別記載"),
  ("mcd","マクドナルド","ファストフード","マクドナルド","https://www.mcdonalds.co.jp/quality/allergy_Nutrition/allergy/","2026-12-02取得","揚げ油の原材料も「含む」として扱っています"),
  ("mos","モスバーガー","ファストフード","モスバーガー","https://www.mos.jp/menu/pdf/allergy.pdf","2026-11-11",""),
  ("sushiro","スシロー","回転寿司","スシロー","https://www.akindo-sushiro.co.jp/menu/allergy.html","2026-11-27",""),

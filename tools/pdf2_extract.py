@@ -140,6 +140,47 @@ elif chain == "royalhost":
             elif t == "△": a[al] = "x"
         add(name, cat, a)
     covered, no_contam = ALL, False
+elif chain == "pepper":
+    # テキスト行「品名 記号×29」。○ 含む / △ 製造元でのコンタミ / ※ 魚醤由来（魚介類の列のみ）。旧品目表（まつたけあり・マカダミアなし）
+    ORDER = ["小麦","卵","乳","そば","落花生","えび","かに","くるみ","あわび","いか","いくら","オレンジ","キウイフルーツ","牛肉","さけ","さば",
+             "大豆","鶏肉","豚肉","まつたけ","もも","やまいも","りんご","ゼラチン","バナナ","ごま","カシューナッツ","アーモンド","魚介類"]
+    TOK = {"○", "-", "－", "△", "※"}
+    cat = ""
+    with pdfplumber.open(pdf) as p:
+        for pg in p.pages:
+            for l in (pg.extract_text() or "").splitlines():
+                w = l.split()
+                if "小麦" in w and "卵" in w:   # 見出し行（先頭がカテゴリ名）
+                    cat = w[0] if w[0] != "小麦" else cat; continue
+                k = len(w)
+                while k > 0 and w[k - 1] in TOK: k -= 1
+                if len(w) - k != len(ORDER) or k == 0: continue
+                name = " ".join(w[:k])
+                a = {}
+                for al, t in zip(ORDER, w[k:]):
+                    if al not in ALL: continue
+                    if t == "○": a[al] = "c"
+                    elif t == "△": a[al] = "x"
+                add(name, cat, a)
+    covered, no_contam = [x for x in ORDER if x in ALL], False
+elif chain == "osakaohsho":
+    # 見出しは3行に分かれた縦書き。列の並び（2〜29列目）は固定: 小麦 卵 乳 落花生 そば えび かに くるみ …
+    ORDER = ["小麦","卵","乳","落花生","そば","えび","かに","くるみ","あわび","いか","いくら","オレンジ","キウイフルーツ","牛肉","さけ","さば",
+             "大豆","鶏肉","豚肉","マカダミアナッツ","もも","やまいも","りんご","ゼラチン","バナナ","ごま","カシューナッツ","アーモンド"]
+    cat = ""
+    with pdfplumber.open(pdf) as p:
+        for pg in p.pages:
+            for tb in pg.extract_tables():
+                for r in tb:
+                    r = [(c or "").strip() for c in r]
+                    if len(r) != 32 or not r[1] or r[1] == "商品名": continue
+                    # 見出し行の確認（2行目の3列目が「小麦」）
+                    if r[2].replace("\n", "") == "小麦": continue
+                    if r[0]: cat = r[0].replace("\n", "")
+                    marks = r[2:30]
+                    if not all(m in ("", "●", "△", "▲") for m in marks): continue
+                    add(r[1].replace("\n", " "), cat, {al: ("c" if m == "●" else "x") for al, m in zip(ORDER, marks) if m})
+    covered, no_contam = ALL, True
 json.dump({"chain": chain, "covered": sorted(covered), "no_contam": no_contam, "items": list(items.values())},
           open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(chain, "items", len(items), "covered", len(covered))

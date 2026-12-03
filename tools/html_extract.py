@@ -1,5 +1,5 @@
 """公式サイトのHTML表を共通JSONに変換する。 usage: html_extract.py <chain> <url> <out.json>
-対応: matsuya（○/△の表）, ringer（class名で記号）, hidakaya（アレルゲン名の列挙）, dominos（class名で記号。url は + でつなげて複数可）
+対応: matsuya（○/△の表）, ringer（class名で記号）, hidakaya（アレルゲン名の列挙）, dominos（class名で記号。url は + でつなげて複数可）, rairaitei（「品名「小麦」「卵」」の本文）
 """
 import sys, re, json, html, unicodedata, urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
@@ -67,6 +67,21 @@ elif chain == "hidakaya":
             if al: a[al] = "c"
         covered = set(ALL)
         add(name, re.sub(r"\s*[（(].*", "", cat), a)
+elif chain == "rairaitei":
+    # 本文テキスト「[ 分類 ] 品名 「小麦」「卵」… 品名 「…」」。調理段階で共有するものも「含まれる」として表示されている
+    t = T(re.sub(r"<!--.*?-->", "", s, flags=re.S))   # コメントアウトされた旧メニューは除く
+    t = t[t.find("アレルゲンを含む食品について"):]
+    cat = ""
+    for m in re.finditer(r"\[\s*([^\]]+?)\s*\]|([^「」\[\]]+?)\s*((?:「[^」]+」)+|「\s*」|なし)", t):
+        if m.group(1): cat = m.group(1); continue
+        name = m.group(2).strip()
+        if name.startswith("※") or "について" in name: continue
+        a = {}
+        for w in re.findall(r"「([^」]+)」", m.group(3)):
+            al = canon(w)
+            if al: a[al] = "c"
+        add(name, cat, a)
+    covered = set(ALL)
 elif chain == "dominos":
     # 行 = 商品 × 生地。セルの class で記号（Contain=含む、MayContain…=工場・店舗での混入の可能性）、title がアレルゲン名
     ALIAS.update({"エビ": "えび", "アーモンドナッツ": "アーモンド", "リンゴ": "りんご"})

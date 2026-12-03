@@ -9,6 +9,7 @@ ALIASES = {
  "ごま":"ごま","さけ":"さけ","さば":"さば","大豆":"大豆","鶏肉":"鶏肉","バナナ":"バナナ","豚肉":"豚肉",
  "マカダミアナッツ":"マカダミアナッツ","もも":"もも","モモ":"もも","やまいも":"やまいも","山芋":"やまいも",
  "りんご":"りんご","ゼラチン":"ゼラチン",
+ "海老":"えび","エビ":"えび","カニ":"かに","蟹":"かに","イカ":"いか","リンゴ":"りんご","鮭":"さけ","桃":"もも","山いも":"やまいも",
 }
 def norm(s): return re.sub(r"\s+", "", unicodedata.normalize("NFKC", s or ""))
 def canon(h):
@@ -17,6 +18,9 @@ def canon(h):
     if set("落花生") <= set(h) and len(h) <= 12: return "落花生"   # 縦書きで文字順が崩れた見出し
     for k in sorted(ALIASES, key=len, reverse=True):   # 途中で切れた見出し対策
         if len(h) >= 2 and k.startswith(h) and len(h) >= len(k) - 2: return ALIASES[k]
+    # 縦書きで文字順が崩れ・欠けた長い見出し（例「アマナカッダ」→マカダミアナッツ）
+    best = [k for k in ALIASES if len(k) >= 5 and len(set(h)) >= 4 and set(h) <= set(k)]
+    if best: return ALIASES[max(best, key=lambda k: len(set(h) & set(k)))]
     return None
 
 CONF = {
@@ -32,11 +36,18 @@ CONF = {
  "tenya":    dict(contains="●", maybe="", name_col=0, cat_blank=True),
  "joyfull":  dict(contains="●", maybe="", name_col=0, cat_blank=True),
  "yoshinoya":dict(contains="○", maybe="▲", name_col=2, carry=True),
+ "kuidon":   dict(contains="●", maybe="", name_col=0, cat_blank=True),
+ "dennys":   dict(contains="●", maybe="", name_col=0, cat_blank=True, nfkc=True),
+ "subway":   dict(contains="●", maybe="▲", name_col=0, carry=True),   # 商品名の下に構成要素（パン・具・ソース）が並ぶ → 和集合
+ "pronto":   dict(contains="●", maybe="", name_col=0),
+ "misdo":    dict(contains="●", maybe="", name_col=0, cat_blank=True, cat_strip="▼"),
+ "takakura": dict(contains="●", maybe="", name_col=0, cat_blank=True, cat_strip="【】"),
+ "yakinikuking": dict(contains="●", maybe="", name_col=1, cat_col=0, cat_carry=True, min_hits=8),
 }
 
 def clean_name(s):
     s = re.sub(r"\s*\n\s*", " ", s or "").strip()
-    s = re.sub(r"※.*$", "", s).strip()
+    s = re.sub(r"※.*$", "", s).strip().lstrip("∞").strip()
     s = s.split("／")[0].strip()          # モスの英語名を削除
     return s
 
@@ -51,23 +62,27 @@ def main(chain, pdf, out):
                 for row in t:
                     cols = {i: canon(x) for i, x in enumerate(row)}
                     hits = {i: a for i, a in cols.items() if a}
-                    if len(hits) >= 10:
+                    if len(hits) >= c.get("min_hits", 10):
                         header = hits; covered |= set(hits.values()); continue
                     if not header or len(row) <= max(header): continue
                     raw = row[c["name_col"]] if c["name_col"] < len(row) else ""
                     name = clean_name(raw)
+                    if c.get("nfkc"): name = unicodedata.normalize("NFKC", name)
                     marks = {header[i]: norm(row[i]) for i in header}
                     has_marks = any(marks.values())
                     if c.get("cat_rows") and name.startswith("【"):
                         cat = name.strip("【】").split("／")[0]; continue
                     if c.get("cat_blank") and name and not has_marks and not any(norm(x) for x in row[1:min(header)]):
-                        cat = name; continue          # 記号も数値もない行は分類見出し
+                        cat = name.strip(c.get("cat_strip", "")); continue          # 記号も数値もない行は分類見出し
                     if c.get("carry"):
                         if name: carry_name = name
                         elif has_marks or any(norm(x) for x in row[c["name_col"]+1:min(header)]): name = carry_name
                     if not name or name in ("商品名","メニュー名称","品名","メニュー","Menu item"): continue
                     if len(name) < 2 or re.search(r"[가-힯]", name) or not re.search(r"[぀-ヿ一-鿿]", name): continue
-                    if c.get("cat_col") is not None: cat = clean_name(row[c["cat_col"]]) or cat
+                    if c.get("cat_col") is not None:
+                        cc = clean_name(row[c["cat_col"]])
+                        if c.get("cat_carry"): cc = cc.replace(" ", "")   # 縦書きのカテゴリ名
+                        cat = cc or cat
                     a = {}
                     for al, m in marks.items():
                         if any(ch in m for ch in c["contains"]): a[al] = "c"

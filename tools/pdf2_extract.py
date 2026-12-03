@@ -58,7 +58,7 @@ if chain == "cocoichi":
                     if a is None: print("skip", name, marks); continue
                     add(name, cat, a)
     covered, no_contam = ALL, True
-elif chain == "kappa":
+elif chain in ("kappa", "freshness", "gyukaku"):
     FIX = {"⼩⻨": "小麦", "鮭": "さけ", "桃": "もも", "キウイ": "キウイフルーツ", "マカダミア": "マカダミアナッツ", "カシュー": "カシューナッツ"}
     def canon(h):
         h = unicodedata.normalize("NFKC", (h or "").replace("\n", "")).replace(" ", "")
@@ -104,6 +104,41 @@ elif chain == "kourakuen":
                     if head[0]: cat = head[0].replace("\n", "")
                     name = next((c for c in head[1:] if c), "")
                     add(name.replace("\n", ""), cat, {al: ("c" if m == "●" else "x") for al, m in zip(ORDER, marks) if m in ("●", "▲")})
+    covered, no_contam = ALL, False
+elif chain == "royalhost":
+    # 表ではなくテキスト行：「品名 ｴﾈﾙｷﾞｰ たんぱく質 脂質 炭水化物 食塩 記号×29」。記号が次の行に続くことがある
+    # 列順は見出しの x 座標で確認（カシューナッツ・キウイ・マカダミアは2段見出しで、えびの次・オレンジの次・豚肉の次）
+    # ● 含む / △ 製造元でのコンタミ / 調査中（ピスタチオ以外なら安全側で「含む」）
+    ORDER = ["えび","カシューナッツ","かに","くるみ","小麦","そば","卵","乳","落花生","アーモンド","あわび","いか","いくら","オレンジ",
+             "キウイフルーツ","牛肉","ごま","さけ","さば","大豆","鶏肉","バナナ","ピスタチオ","豚肉","マカダミアナッツ","もも","やまいも","りんご","ゼラチン"]
+    TOK = {"-", "●", "△", "調査中"}
+    row = re.compile(r"^(.+?)\s+\d+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+(.*)$")
+    with pdfplumber.open(pdf) as p:
+        lines = []
+        for pg in p.pages: lines += (pg.extract_text() or "").splitlines()
+    cat, i = "", 0
+    while i < len(lines):
+        l = unicodedata.normalize("NFKC", lines[i]).strip(); i += 1
+        if "エネルギー" in l: cat = l.split("エネルギー")[0].strip(); continue
+        m = row.match(l)
+        if not m: continue
+        name, rest = m.group(1), m.group(2).split()
+        toks = [t for t in rest if t in TOK]
+        while len(toks) < len(ORDER) and i < len(lines):   # 続きの行（「調査中」だけの行や記号だけの行）
+            nxt = unicodedata.normalize("NFKC", lines[i]).split()
+            if not nxt or not all(t in TOK for t in nxt): break
+            # 28個で「調査中」が別行に出るのはピスタチオ欄
+            if nxt == ["調査中"] and len(toks) == len(ORDER) - 1: toks.insert(ORDER.index("ピスタチオ"), "調査中")
+            else: toks += nxt
+            i += 1
+        if len(toks) == len(ORDER) - 1: toks.insert(ORDER.index("ピスタチオ"), "-")
+        if len(toks) != len(ORDER): print("skip", name, len(toks)); continue
+        a = {}
+        for al, t in zip(ORDER, toks):
+            if al not in ALL: continue
+            if t in ("●", "調査中"): a[al] = "c"
+            elif t == "△": a[al] = "x"
+        add(name, cat, a)
     covered, no_contam = ALL, False
 json.dump({"chain": chain, "covered": sorted(covered), "no_contam": no_contam, "items": list(items.values())},
           open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)

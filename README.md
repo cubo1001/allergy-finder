@@ -9,25 +9,27 @@
 - 市区町村での検索は、その範囲だけ Nominatim（OpenStreetMap の地名検索）に問い合わせます
 - 家族のアレルゲン登録はブラウザ内（localStorage）だけに保存
 
-## 対応チェーン（2026-12-03 時点 35チェーン）
+## 対応チェーン（2026-12-03 時点 50チェーン）
 一覧・品数・情報元は `tools/build.py` の META と、アプリの「チェーン」タブを参照。
 
 | ジャンル | チェーン |
 |---|---|
-| ファミレス | サイゼリヤ、ガスト、ジョナサン、バーミヤン、夢庵、ステーキガスト、グラッチェガーデンズ、藍屋、ジョイフル |
-| ファストフード | マクドナルド、モスバーガー、ゼッテリア |
+| ファミレス | サイゼリヤ、ガスト、ジョナサン、バーミヤン、夢庵、ステーキガスト、グラッチェガーデンズ、藍屋、ジョイフル、ロイヤルホスト、デニーズ、ビッグボーイ |
+| ファストフード | マクドナルド、モスバーガー、ゼッテリア、フレッシュネスバーガー、ドミノ・ピザ、サブウェイ |
 | 回転寿司 | スシロー、くら寿司、はま寿司、魚屋路、かっぱ寿司 |
 | 丼・定食 | すき家、吉野家、松屋、松のや、なか卯、天丼てんや、かつ庵、から好し、とんから亭、CoCo壱番屋 |
 | 麺・中華 | リンガーハット、日高屋、幸楽苑 |
-| 焼肉・しゃぶしゃぶ | しゃぶ葉、熟成焼肉いちばん |
-| カフェ | スターバックス、むさしの森珈琲、コメダ珈琲店 |
+| 焼肉・しゃぶしゃぶ | しゃぶ葉、熟成焼肉いちばん、焼肉きんぐ、牛角、くいどん |
+| カフェ | スターバックス、むさしの森珈琲、コメダ珈琲店、ドトールコーヒー、エクセルシオール カフェ、タリーズコーヒー、プロント、高倉町珈琲、ミスタードーナツ |
 
 注意が必要なもの
 - すかいらーく系（ガスト等）… 公開が特定原材料9品目のみ。残りは「情報なし」表示
 - ジョイフル・松屋・松のや … 旧来の一覧でマカダミアナッツが未掲載
+- 焼肉きんぐ … 特定原材料8品目のみ公開
+- サブウェイ … 標準のパン・ソースでの情報（具材ごとの表を商品ごとに合算）
 - CoCo壱番屋 … 表に記号の説明が無いため ○◎●▲・「不明」をすべて「含む」として扱う（安全側）
 
-未対応：ココス・丸亀製麺（自動取得を拒否）、ケンタッキー・餃子の王将（画像のみでOCRが必要）
+未対応：ココス・丸亀製麺・安楽亭（自動取得を拒否）、ケンタッキー・餃子の王将・天下一品（画像のみでOCRが必要）、ウェンディーズ・ファーストキッチン（表の列が結合されていて読み取り不可）
 
 ## 記号の扱い
 - 「含む」… 原材料に使用（マクドナルドの揚げ油の原材料もここに含める）
@@ -37,13 +39,16 @@
 ## データの更新手順
 1. 各チェーンの公式PDF／ページを取得（URLは `tools/build.py` の META を参照）
 2. `python tools/pdf_extract.py <chain> <pdf> out/<chain>.json`（mos / sushiro / kura / hama / sukiya / yoshinoya）
-   （ほかに zetteria / nakau / katsuan / ichiban / tenya / joyfull も同じスクリプト）
+   （ほかに zetteria / nakau / katsuan / ichiban / tenya / joyfull / misdo / takakura / yakinikuking / kuidon / dennys / subway / pronto も同じスクリプト。pronto は3つのPDFを + でつなぐ）
 3. 残りを変換
    - `mcd_extract.py`、`saize_extract.py`、`sbux_extract.py`
    - `skylark_extract.py <ブランドコード> <id> out/<id>.json`（コードは META の URL 末尾）
    - `html_extract.py matsuya|ringer|hidakaya <URL> out/<id>.json`（松のやは matsuya 形式）
    - `pdf2_extract.py cocoichi|kappa|kourakuen <pdf> out/<id>.json`
-   - `komeda_extract.py out/komeda.json`
+   - `komeda_extract.py out/komeda.json`、`tullys_extract.py out/tullys.json`、`bigboy_extract.py out/bigboy.json`
+   - `doutor_extract.py doutor_coffee_shop|excelsior_caffe <id> out/<id>.json`
+   - `pdf2_extract.py freshness|gyukaku|royalhost …`（freshness・gyukaku は kappa と同じ形式）
+   - `html_extract.py dominos "<ピザURL>+<サイドURL>" out/dominos.json`
 4. `python tools/build.py out data.js` で `data.js` を作成
 5. `python tools/stores_fetch.py data.js stores.js` で店舗位置を更新（混雑で失敗したら時間をおいて再実行。`--cached` で前回取得分を再利用）
 6. `sw.js` の `CACHE` の名前を変えて、スマホ側のキャッシュを更新させる

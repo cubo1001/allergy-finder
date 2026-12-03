@@ -1,5 +1,5 @@
 """公式サイトのHTML表を共通JSONに変換する。 usage: html_extract.py <chain> <url> <out.json>
-対応: matsuya（○/△の表）, ringer（class名で記号）, hidakaya（アレルゲン名の列挙）
+対応: matsuya（○/△の表）, ringer（class名で記号）, hidakaya（アレルゲン名の列挙）, dominos（class名で記号。url は + でつなげて複数可）
 """
 import sys, re, json, html, unicodedata, urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
@@ -12,9 +12,11 @@ def canon(h):
     h = ALIAS.get(h, h)
     return h if h in ALL else None
 
-req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-s = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
-s = re.sub(r"<script.*?</script>", "", s, flags=re.S)
+def fetch(u):
+    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+    return re.sub(r"<script.*?</script>", "", urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace"), flags=re.S)
+pages = [fetch(u) for u in url.split("+")]
+s = pages[0]
 items, covered = {}, set()
 def add(name, cat, a):
     name = re.sub(r"\s+", " ", name).strip()
@@ -65,6 +67,26 @@ elif chain == "hidakaya":
             if al: a[al] = "c"
         covered = set(ALL)
         add(name, re.sub(r"\s*[（(].*", "", cat), a)
+elif chain == "dominos":
+    # 行 = 商品 × 生地。セルの class で記号（Contain=含む、MayContain…=工場・店舗での混入の可能性）、title がアレルゲン名
+    ALIAS.update({"エビ": "えび", "アーモンドナッツ": "アーモンド", "リンゴ": "りんご"})
+    for pg in pages:
+        cat = "ピザ" if "pizzas" in pg[:5000] or "（ピザ）" in pg else "サイド"
+        prod = ""
+        for r in re.findall(r"<tr[^>]*>(.*?)</tr>", pg, re.S):
+            pc = [T(c) for c in re.findall(r'<td[^>]*class="ProductCell[^"]*"[^>]*>(.*?)</td>', r, re.S)]
+            cells = re.findall(r'<td[^>]*class="DetailCell AllergenStatus_(\w+)"[^>]*title="([^"]*)"', r)
+            if not cells or not pc: continue
+            if len(pc) >= 2:
+                prod = pc[0] or prod; name = f"{prod}（{pc[1]}）" if pc[1] else prod
+            else:
+                name = pc[0]
+            a = {}
+            for st, t in cells:
+                al = canon(html.unescape(t)); covered.add(al) if al else None
+                if not al or st == "DoesNotContainAllergen": continue
+                a[al] = "c" if st == "ContainAllergen" else "x"
+            add(name, cat, a)
 json.dump({"chain": chain, "covered": sorted(covered), "no_contam": chain == "hidakaya", "items": list(items.values())},
           open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(chain, "items", len(items), "covered", len(covered))

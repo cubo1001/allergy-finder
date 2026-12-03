@@ -52,6 +52,7 @@ for s in out: cnt[chains[s[0]]["name"]] = cnt.get(chains[s[0]]["name"], 0) + 1
 print(cnt, "total", len(out))
 js = "// 自動生成: tools/stores_fetch.py — 店舗位置 © OpenStreetMap contributors (ODbL)\n"
 js += "window.STORES_UPDATED = " + json.dumps(time.strftime("%Y-%m-%d")) + ";\n"
+js += "window.STORE_CHAINS = " + json.dumps([c["id"] for c in chains]) + ";\n"   # STORES の番号が指すチェーンID
 js += "window.STORES = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
 open(sys.argv[2], "w", encoding="utf-8").write(js)
 print("bytes", len(js.encode()))

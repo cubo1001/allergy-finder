@@ -163,8 +163,11 @@ function chainStats(chain) {
 
 // ---------- 店舗検索（店舗位置は stores.js に内蔵。市区町村の範囲だけ Nominatim で調べる） ----------
 function allStores() {
-  return (allStores.cache ||= STORES.map(([ci, lat, lon, br]) => ({
-    chain: CHAINS[ci], lat, lon, name: CHAINS[ci].name + (br ? " " + br : ""), dist: null })));
+  // stores.js の番号は STORE_CHAINS（チェーンID）を指す。data.js と並び順がずれても正しく対応させる
+  const byId = Object.fromEntries(CHAINS.map(c => [c.id, c]));
+  const map = window.STORE_CHAINS ? STORE_CHAINS.map(id => byId[id]) : CHAINS;
+  return (allStores.cache ||= STORES.filter(s => map[s[0]]).map(([ci, lat, lon, br]) => ({
+    chain: map[ci], lat, lon, name: map[ci].name + (br ? " " + br : ""), dist: null })));
 }
 // 点が多角形の中にあるか（GeoJSON Polygon / MultiPolygon）
 function inRing(lon, lat, ring) {

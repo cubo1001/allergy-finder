@@ -1,0 +1,110 @@
+"""表の形が特殊なPDFを共通JSONに変換する。 usage: pdf2_extract.py <chain> <pdf> <out.json>
+cocoichi: 見出しが結合セル（英語行で順番を判定）。凡例が無いため ○◎●▲ と「不明」はすべて「含む」扱い（安全側）
+kappa:    2行が1セルに改行で結合されている（改行で分けて対応させる）
+"""
+import sys, re, json, unicodedata, pdfplumber
+sys.stdout.reconfigure(encoding="utf-8")
+chain, pdf, out = sys.argv[1:4]
+ALL = ["卵","乳","小麦","えび","かに","そば","落花生","くるみ","アーモンド","あわび","いか","いくら","オレンジ","カシューナッツ","キウイフルーツ","牛肉","ごま","さけ","さば","大豆","鶏肉","バナナ","豚肉","マカダミアナッツ","もも","やまいも","りんご","ゼラチン"]
+items = {}
+def add(name, cat, a):
+    name = unicodedata.normalize("NFKC", name).replace("(cid:1)", "")
+    name = name.translate(str.maketrans("⻄⻨⻑⻩⻝", "西麦長黄食"))   # NFKC で直らない部首文字
+    name = re.sub(r"\s+", " ", name).strip()
+    if len(name) < 2 or not re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", name): return
+    m = items.setdefault(name, {"n": name, "c": cat, "a": {}})
+    for k, v in a.items():
+        if m["a"].get(k) != "c": m["a"][k] = v
+
+if chain == "cocoichi":
+    EN = [("Salmon roe","いくら"),("Macadamia nuts","マカダミアナッツ"),("Japanese yam","やまいも"),("Cashew nuts","カシューナッツ"),
+          ("Eggs","卵"),("Milk","乳"),("Wheat","小麦"),("Buckwheat","そば"),("Peanuts","落花生"),("Shrimp","えび"),("Crab","かに"),
+          ("Walnuts","くるみ"),("Abalone","あわび"),("Squid","いか"),("Oranges","オレンジ"),("Kiwi","キウイフルーツ"),("Beef","牛肉"),
+          ("Salmon","さけ"),("Mackerel","さば"),("Soybeans","大豆"),("Chicken","鶏肉"),("Pork","豚肉"),("Peaches","もも"),
+          ("Apples","りんご"),("Gelatin","ゼラチン"),("Bananas","バナナ"),("Sesame","ごま"),("almond","アーモンド")]
+    def en_cols(cell):
+        s = re.sub(r"\s+", " ", cell or "").strip(); res = []
+        while s:
+            for k, v in EN:
+                if s.startswith(k): res.append(v); s = s[len(k):].strip(); break
+            else: return None
+        return res
+    def jname(cell):
+        lines = [l for l in (cell or "").split("\n") if re.search(r"[^\x00-\x7f]", l)]
+        n = "".join(re.sub(r"\s+[A-Za-z][\x00-\x7f]*$", "", l).strip() for l in lines)
+        return re.sub(r"\s*\*.*$", "", n).strip()   # 「* ポークソースをベースとした場合」などの注記を除く
+    with pdfplumber.open(pdf) as p:
+        for pg in p.pages:
+            if "Maker's Pier" in (pg.extract_text() or "")[:200]: continue   # 特殊店舗の表は除外
+            for tb in pg.extract_tables():
+                cols, cat = None, ""
+                for r in tb:
+                    if len(r) < 10: continue
+                    if r[3] and r[3].startswith("卵"): cat = jname(r[1]); continue   # 日本語の見出し行（2列目がカテゴリ名）
+                    ec = [en_cols(c) for c in r[3:]]
+                    if all(x for x in ec): cols = ec; continue
+                    if not cols: continue
+                    marks = [re.sub(r"\s+", " ", c or "").strip() for c in r[3:]]
+                    name = jname(r[1])
+                    if not any(marks):
+                        if name: cat = re.sub(r"\(.*", "", name).strip()
+                        continue
+                    a = {}
+                    for col, m in zip(cols, marks):
+                        toks = m.split(" ")
+                        if len(toks) != len(col): a = None; break
+                        for al, t in zip(col, toks):
+                            if re.search(r"[○◎●▲]|不明", t): a[al] = "c"
+                    if a is None: print("skip", name, marks); continue
+                    add(name, cat, a)
+    covered, no_contam = ALL, True
+elif chain == "kappa":
+    FIX = {"⼩⻨": "小麦", "鮭": "さけ", "桃": "もも", "キウイ": "キウイフルーツ", "マカダミア": "マカダミアナッツ", "カシュー": "カシューナッツ"}
+    def canon(h):
+        h = unicodedata.normalize("NFKC", (h or "").replace("\n", "")).replace(" ", "")
+        for k, v in FIX.items():
+            if h == unicodedata.normalize("NFKC", k) or h == k: h = v
+        h = {"小麦": "小麦"}.get(h, h)
+        return h if h in ALL else None
+    covered = set()
+    with pdfplumber.open(pdf) as p:
+        for pg in p.pages:
+            for tb in pg.extract_tables():
+                hdr = None
+                for r in tb:
+                    names = [canon(c) for c in r]
+                    if sum(1 for x in names if x) >= 20:
+                        hdr = {i: x for i, x in enumerate(names) if x}; covered |= set(hdr.values())
+                        ci = next(i for i, c in enumerate(r) if c and "カテゴリ" in c); ni = next(i for i, c in enumerate(r) if c and "メニュー名" in c)
+                        continue
+                    if not hdr or len(r) <= max(hdr): continue
+                    ns = (r[ni] or "").split("\n"); cs = (r[ci] or "").split("\n")
+                    cols = {i: (r[i] or "").split("\n") for i in hdr}
+                    if any(len(v) != len(ns) for v in cols.values()):
+                        print("skip", ns); continue
+                    for k, n in enumerate(ns):
+                        add(n, cs[k] if k < len(cs) else "", {hdr[i]: "c" for i in hdr if cols[i][k].strip() == "●"})
+    covered, no_contam = sorted(covered), True
+elif chain == "kourakuen":
+    # 見出しは縦書きで崩れるため、PDFの列順（小麦 乳 卵 そば…）を固定で使う。● 含む / ▲ 製造ライン・調理で共有・接触
+    ORDER = ["小麦","乳","卵","そば","落花生","えび","かに","くるみ","牛肉","豚肉","鶏肉","大豆","あわび","いか","さけ","さば","いくら",
+             "キウイフルーツ","マカダミアナッツ","もも","やまいも","りんご","ゼラチン","オレンジ","バナナ","ごま","アーモンド","カシューナッツ"]
+    MK = {"●", "▲", "-", "―", "ー", "－"}
+    cat = ""
+    with pdfplumber.open(pdf) as p:
+        for pg in p.pages:
+            for tb in pg.extract_tables():
+                for r in tb:
+                    r = [(c or "").strip() for c in r]
+                    while r and not r[-1]: r.pop()   # 右端の空セルを除く
+                    if len(r) < 31: continue
+                    marks = r[-28:]
+                    if not all(m in MK for m in marks) or not any(m in ("●", "▲", "-") for m in marks): continue
+                    head = [c for c in r[:-28]]
+                    if head[0]: cat = head[0].replace("\n", "")
+                    name = next((c for c in head[1:] if c), "")
+                    add(name.replace("\n", ""), cat, {al: ("c" if m == "●" else "x") for al, m in zip(ORDER, marks) if m in ("●", "▲")})
+    covered, no_contam = ALL, False
+json.dump({"chain": chain, "covered": sorted(covered), "no_contam": no_contam, "items": list(items.values())},
+          open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+print(chain, "items", len(items), "covered", len(covered))

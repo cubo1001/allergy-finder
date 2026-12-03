@@ -1,5 +1,5 @@
 """公式アレルゲンPDFを共通JSONに変換する。 usage: pdf_extract.py <chain_id> <pdf> <out.json>"""
-import sys, json, re, pdfplumber
+import sys, json, re, unicodedata, pdfplumber
 
 ALIASES = {
  "卵":"卵","乳":"乳","乳成分":"乳","小麦":"小麦","えび":"えび","かに":"かに","そば":"そば","ソバ":"そば",
@@ -10,10 +10,11 @@ ALIASES = {
  "マカダミアナッツ":"マカダミアナッツ","もも":"もも","モモ":"もも","やまいも":"やまいも","山芋":"やまいも",
  "りんご":"りんご","ゼラチン":"ゼラチン",
 }
-def norm(s): return re.sub(r"\s+", "", s or "")
+def norm(s): return re.sub(r"\s+", "", unicodedata.normalize("NFKC", s or ""))
 def canon(h):
     h = norm(h)
     if h in ALIASES: return ALIASES[h]
+    if set("落花生") <= set(h) and len(h) <= 12: return "落花生"   # 縦書きで文字順が崩れた見出し
     for k in sorted(ALIASES, key=len, reverse=True):   # 途中で切れた見出し対策
         if len(h) >= 2 and k.startswith(h) and len(h) >= len(k) - 2: return ALIASES[k]
     return None
@@ -24,6 +25,12 @@ CONF = {
  "kura":     dict(contains="●", maybe="▲", name_col=0),
  "hama":     dict(contains="●", maybe="△", name_col=1, cat_col=0),
  "sukiya":   dict(contains="●", maybe="△", name_col=2, cat_col=0),
+ "nakau":    dict(contains="●", maybe="△", name_col=2, cat_col=0),
+ "katsuan":  dict(contains="●", maybe="△", name_col=2, cat_col=0),
+ "zetteria": dict(contains="●", maybe="△", name_col=2, cat_col=0),
+ "ichiban":  dict(contains="●", maybe="△", name_col=1, cat_col=0),
+ "tenya":    dict(contains="●", maybe="", name_col=0, cat_blank=True),
+ "joyfull":  dict(contains="●", maybe="", name_col=0, cat_blank=True),
  "yoshinoya":dict(contains="○", maybe="▲", name_col=2, carry=True),
 }
 
@@ -36,7 +43,8 @@ def clean_name(s):
 def main(chain, pdf, out):
     c = CONF[chain]; items = {}; order = []; covered = set()
     header = None; cat = ""; carry_name = ""
-    with pdfplumber.open(pdf) as p:
+    for one in pdf.split("+"):
+      with pdfplumber.open(one) as p:
         for page in p.pages:
             if len(re.findall(r"[぀-ヿ]", page.extract_text() or "")) < 50: continue  # 外国語版ページは除外
             for t in page.extract_tables():
@@ -52,6 +60,8 @@ def main(chain, pdf, out):
                     has_marks = any(marks.values())
                     if c.get("cat_rows") and name.startswith("【"):
                         cat = name.strip("【】").split("／")[0]; continue
+                    if c.get("cat_blank") and name and not has_marks and not any(norm(x) for x in row[1:min(header)]):
+                        cat = name; continue          # 記号も数値もない行は分類見出し
                     if c.get("carry"):
                         if name: carry_name = name
                         elif has_marks or any(norm(x) for x in row[c["name_col"]+1:min(header)]): name = carry_name

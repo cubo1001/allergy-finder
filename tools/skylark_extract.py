@@ -6,12 +6,24 @@ import sys, re, json, html, http.cookiejar, urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
 brand, chain, out = sys.argv[1:4]
 BASE = "https://allergy.skylark.co.jp/"
-opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-opener.addheaders = [("User-Agent", "Mozilla/5.0")]
-page = ""
-for path in ["consideration?mode=top", f"scene_irregular?brand={brand}", f"allergen?brand={brand}&usage=1",
-             f"chart?brand={brand}&shop=&usage=1"]:
-    page = opener.open(BASE + path, timeout=60).read().decode("utf-8")
+import time
+def fetch_chart():
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    opener.addheaders = [("User-Agent", "Mozilla/5.0")]
+    titles, page = [], ""
+    for path in ["consideration?mode=top", f"scene_irregular?brand={brand}", f"chart?brand={brand}&shop=&usage=1"]:
+        page = opener.open(BASE + path, timeout=60).read().decode("utf-8")
+        titles.append(re.search(r"<title>([^<]*)", page).group(1))
+        time.sleep(1)
+    return titles, page
+# サーバーがまれに別ブランドのページを返すため、ブランド名が一致するまで取り直す
+for attempt in range(4):
+    titles, page = fetch_chart()
+    bname = titles[1].split("｜")[1]
+    if titles[2].split("｜")[:2] == ["アレルギー物質一覧表", bname]: break
+    print(f"{chain}: 別ページが返ったので再取得 ({titles[2]})"); time.sleep(10)
+else:
+    sys.exit(f"{chain}: {bname} の一覧表を取得できませんでした")
 
 def text(s): return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", s))).strip()
 ALL = ["卵","乳","小麦","えび","かに","そば","落花生","くるみ","アーモンド","あわび","いか","いくら","オレンジ","カシューナッツ","キウイフルーツ","牛肉","ごま","さけ","さば","大豆","鶏肉","バナナ","豚肉","マカダミアナッツ","もも","やまいも","りんご","ゼラチン"]

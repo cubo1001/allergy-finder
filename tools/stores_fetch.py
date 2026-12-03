@@ -34,17 +34,17 @@ for e in d["elements"]:
     if (e["type"], e["id"]) in seen: continue
     seen.add((e["type"], e["id"]))
     t = e.get("tags", {}); b = t.get("brand:ja") or t.get("brand") or ""; n = t.get("name") or t.get("name:ja") or ""
-    ci = next((i for i, c in enumerate(chains) if b == c["brand"]), None)
+    ci = next((i for i, c in enumerate(chains) if b in c["brand"].split("|")), None)
     # 店名一致は「チェーン名の直後がカタカナでない」ものだけ（「ガストロ◯◯」などの誤一致を防ぐ）
     def name_match(c):
-        return any(re.match(re.escape(p) + r"(?:コーヒー)?(?![゠-ヿ])", n) for p in (c["brand"], c["name"]))
+        return any(re.match(re.escape(p) + r"(?:コーヒー)?(?![぀-ヿ])", n) for p in c["brand"].split("|") + [c["name"]])
     if ci is None: ci = next((i for i, c in enumerate(chains) if name_match(c)), None)
     if ci is None: continue
     lat = e.get("lat") or e.get("center", {}).get("lat"); lon = e.get("lon") or e.get("center", {}).get("lon")
     if lat is None: continue
     # 店名は「チェーン名」を省いて支店名だけにする
     br = t.get("branch") or n
-    for p in (chains[ci]["brand"] + "コーヒー", chains[ci]["brand"], chains[ci]["name"]): br = br.replace(p, "")
+    for p in sorted([x + "コーヒー" for x in chains[ci]["brand"].split("|")] + chains[ci]["brand"].split("|") + [chains[ci]["name"]], key=len, reverse=True): br = br.replace(p, "")
     br = br.strip(" 　・-")
     out.append([ci, round(lat, 5), round(lon, 5), br])
 cnt = {}

@@ -50,6 +50,7 @@
    - `doutor_extract.py doutor_coffee_shop|excelsior_caffe <id> out/<id>.json`
    - `pdf2_extract.py freshness|gyukaku|royalhost|pepper|osakaohsho …`（freshness・gyukaku は kappa と同じ形式）
    - `html_extract.py dominos "<ピザURL>+<サイドURL>" out/dominos.json`
+   - Overpass が混雑して全件取得に失敗するときは `stores_add.py data.js stores.js <id> …` で新チェーン分だけ既存の stores.js に追加できる
 4. `python tools/build.py out data.js` で `data.js` を作成
 5. `python tools/stores_fetch.py data.js stores.js` で店舗位置を更新（混雑で失敗したら時間をおいて再実行。`--cached` で前回取得分を再利用）
 6. `sw.js` の `CACHE` の名前を変えて、スマホ側のキャッシュを更新させる

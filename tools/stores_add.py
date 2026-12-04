@@ -9,7 +9,7 @@ new = [c for c in chains if c["id"] in sys.argv[3:] and c["id"] not in sc]
 alt = "|".join(c["brand"] for c in new)
 q = f'[out:json][timeout:120];area["ISO3166-1"="JP"]->.jp;(nwr["brand:ja"~"^({alt})$"](area.jp);nwr["name"~"^({alt})"](area.jp););out center tags;'
 d = None
-for a in range(6):
+for a in range(10):
     ep = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"][a % 2]
     try:
         r = json.load(urllib.request.urlopen(urllib.request.Request(ep, data=urllib.parse.urlencode({"data": q}).encode(), headers={"User-Agent": "allergy-finder-builder/0.1"}), timeout=180)); assert r["elements"], "empty"; d = r; print("ok", ep, len(d["elements"])); break

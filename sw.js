@@ -1,5 +1,5 @@
 // オフラインでも開けるように、アプリ本体をキャッシュする
-const CACHE = "allergy-finder-v7";
+const CACHE = "allergy-finder-v8";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./data.js", "./stores.js"];
 
 self.addEventListener("install", e => {

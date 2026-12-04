@@ -140,11 +140,15 @@ elif chain == "royalhost":
             elif t == "△": a[al] = "x"
         add(name, cat, a)
     covered, no_contam = ALL, False
-elif chain == "pepper":
+elif chain in ("pepper", "ikinari"):
     # テキスト行「品名 記号×29」。○ 含む / △ 製造元でのコンタミ / ※ 魚醤由来（魚介類の列のみ）。旧品目表（まつたけあり・マカダミアなし）
+    # ikinari（同じペッパーフードサービス）は28品目・〇／―。品名の先頭に飾り文字「2」が入る
     ORDER = ["小麦","卵","乳","そば","落花生","えび","かに","くるみ","あわび","いか","いくら","オレンジ","キウイフルーツ","牛肉","さけ","さば",
              "大豆","鶏肉","豚肉","まつたけ","もも","やまいも","りんご","ゼラチン","バナナ","ごま","カシューナッツ","アーモンド","魚介類"]
-    TOK = {"○", "-", "－", "△", "※"}
+    if chain == "ikinari":
+        ORDER = ["小麦","卵","乳","そば","落花生","くるみ","えび","かに","あわび","いか","いくら","オレンジ","キウイフルーツ","牛肉","さけ","さば",
+                 "大豆","鶏肉","豚肉","もも","やまいも","りんご","ゼラチン","バナナ","ごま","カシューナッツ","アーモンド","マカダミアナッツ"]
+    TOK = {"○", "〇", "-", "－", "―", "△", "※"}
     cat = ""
     with pdfplumber.open(pdf) as p:
         for pg in p.pages:
@@ -156,10 +160,11 @@ elif chain == "pepper":
                 while k > 0 and w[k - 1] in TOK: k -= 1
                 if len(w) - k != len(ORDER) or k == 0: continue
                 name = " ".join(w[:k])
+                if chain == "ikinari": name = re.sub(r"^[12]", "", name)
                 a = {}
                 for al, t in zip(ORDER, w[k:]):
                     if al not in ALL: continue
-                    if t == "○": a[al] = "c"
+                    if t in ("○", "〇"): a[al] = "c"
                     elif t == "△": a[al] = "x"
                 add(name, cat, a)
     covered, no_contam = [x for x in ORDER if x in ALL], False
@@ -181,6 +186,27 @@ elif chain == "osakaohsho":
                     if not all(m in ("", "●", "△", "▲") for m in marks): continue
                     add(r[1].replace("\n", " "), cat, {al: ("c" if m == "●" else "x") for al, m in zip(ORDER, marks) if m})
     covered, no_contam = ALL, True
+elif chain == "steakdon":
+    # 5つのPDF（+ でつなぐ）。○ 含む / ▲ 原材料のコンタミ。「※小麦由来原料」「※ごま由来原料」列は注釈なので無視。アーモンド・マカダミアは未掲載
+    H = {"卵":"卵","小麦":"小麦","乳":"乳","えび":"えび","かに":"かに","そば":"そば","落花生":"落花生","くるみ":"くるみ","Cナッツ":"カシューナッツ",
+         "大豆":"大豆","鶏肉":"鶏肉","豚肉":"豚肉","牛肉":"牛肉","あわび":"あわび","いか":"いか","さば":"さば","鮭":"さけ","イクラ":"いくら",
+         "山芋":"やまいも","オレンジ":"オレンジ","キウイ":"キウイフルーツ","桃":"もも","りんご":"りんご","バナナ":"バナナ","ゼラチン":"ゼラチン","ごま":"ごま"}
+    CAT = {"st":"ステーキ・ハンバーグ","side":"サイド・ソース","lunch":"ランチ","gentei":"期間限定","to":"テイクアウト"}
+    for one in pdf.split("+"):
+        fcat = next((v for k, v in CAT.items() if re.sub(r".pdf$", "", one).endswith("_" + k)), "")
+        with pdfplumber.open(one) as p:
+            for pg in p.pages:
+                for tb in pg.extract_tables():
+                    cols = None
+                    for r in tb:
+                        c = [re.sub(r"\s+", "", x or "") for x in r]
+                        if c and c[0] == "メニュー名" and "卵" in c:
+                            cols = {i: H[h] for i, h in enumerate(c) if h in H}; continue
+                        if not cols or not c[0]: continue
+                        marks = [c[i] for i in cols if i < len(c)]
+                        if len(marks) != len(cols) or not all(m in ("-", "－", "○", "▲") for m in marks): continue
+                        add(c[0], fcat, {al: ("c" if c[i] == "○" else "x") for i, al in cols.items() if c[i] in ("○", "▲")})
+    covered, no_contam = sorted(set(H.values())), False
 json.dump({"chain": chain, "covered": sorted(covered), "no_contam": no_contam, "items": list(items.values())},
           open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(chain, "items", len(items), "covered", len(covered))

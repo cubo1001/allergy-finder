@@ -9,7 +9,7 @@ ALIASES = {
  "ごま":"ごま","さけ":"さけ","さば":"さば","大豆":"大豆","鶏肉":"鶏肉","バナナ":"バナナ","豚肉":"豚肉",
  "マカダミアナッツ":"マカダミアナッツ","もも":"もも","モモ":"もも","やまいも":"やまいも","山芋":"やまいも",
  "りんご":"りんご","ゼラチン":"ゼラチン",
- "海老":"えび","エビ":"えび","カニ":"かに","蟹":"かに","イカ":"いか","リンゴ":"りんご","鮭":"さけ","桃":"もも","山いも":"やまいも",
+ "海老":"えび","エビ":"えび","カニ":"かに","蟹":"かに","イカ":"いか","リンゴ":"りんご","鮭":"さけ","桃":"もも","山いも":"やまいも","乳及び乳製品":"乳",
 }
 def norm(s): return re.sub(r"\s+", "", unicodedata.normalize("NFKC", s or ""))
 def canon(h):
@@ -31,17 +31,21 @@ CONF = {
  "sukiya":   dict(contains="●", maybe="△", name_col=2, cat_col=0),
  "nakau":    dict(contains="●", maybe="△", name_col=2, cat_col=0),
  "katsuan":  dict(contains="●", maybe="△", name_col=2, cat_col=0),
+ "jolly":    dict(contains="●", maybe="△", name_col=1, cat_col=0, cat_carry=True, cat_map={"テピイックツアァウト": "テイクアウトピッツァ", "テイそクのア他ウト": "テイクアウトその他"}),   # 縦書き2列が混ざる
  "zetteria": dict(contains="●", maybe="△", name_col=2, cat_col=0),
  "ichiban":  dict(contains="●", maybe="△", name_col=1, cat_col=0),
  "tenya":    dict(contains="●", maybe="", name_col=0, cat_blank=True),
  "joyfull":  dict(contains="●", maybe="", name_col=0, cat_blank=True),
  "yoshinoya":dict(contains="○", maybe="▲", name_col=2, carry=True),
  "kuidon":   dict(contains="●", maybe="", name_col=0, cat_blank=True),
+ "kisoji":   dict(contains="●", maybe="", name_col=0, cat_blank=True),
  "dennys":   dict(contains="●", maybe="", name_col=0, cat_blank=True, nfkc=True),
  "subway":   dict(contains="●", maybe="▲", name_col=0, carry=True),   # 商品名の下に構成要素（パン・具・ソース）が並ぶ → 和集合
  "pronto":   dict(contains="●", maybe="", name_col=0),
  "misdo":    dict(contains="●", maybe="", name_col=0, cat_blank=True, cat_strip="▼"),
  "takakura": dict(contains="●", maybe="", name_col=0, cat_blank=True, cat_strip="【】"),
+ "krispy":   dict(contains="●", maybe="△", name_col=0, cat_blank=True),
+ "sato":     dict(contains="○", maybe="", name_col=1, cat_col=0, cat_first=True, min_hits=8),   # 特定原材料8品目のみ
  "yakinikuking": dict(contains="●", maybe="", name_col=1, cat_col=0, cat_carry=True, min_hits=8),
 }
 
@@ -82,7 +86,8 @@ def main(chain, pdf, out):
                     if c.get("cat_col") is not None:
                         cc = clean_name(row[c["cat_col"]])
                         if c.get("cat_carry"): cc = cc.replace(" ", "")   # 縦書きのカテゴリ名
-                        cat = cc or cat
+                        if c.get("cat_first"): cc = cc.split(" ")[0].strip("（）()")   # 結合セルに複数の分類名が入る
+                        cat = c.get("cat_map", {}).get(cc, cc) or cat
                     a = {}
                     for al, m in marks.items():
                         if any(ch in m for ch in c["contains"]): a[al] = "c"

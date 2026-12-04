@@ -9,7 +9,7 @@ ALIASES = {
  "ごま":"ごま","さけ":"さけ","さば":"さば","大豆":"大豆","鶏肉":"鶏肉","バナナ":"バナナ","豚肉":"豚肉",
  "マカダミアナッツ":"マカダミアナッツ","もも":"もも","モモ":"もも","やまいも":"やまいも","山芋":"やまいも",
  "りんご":"りんご","ゼラチン":"ゼラチン",
- "海老":"えび","エビ":"えび","カニ":"かに","蟹":"かに","イカ":"いか","リンゴ":"りんご","鮭":"さけ","桃":"もも","山いも":"やまいも","乳及び乳製品":"乳",
+ "海老":"えび","エビ":"えび","カニ":"かに","蟹":"かに","イカ":"いか","リンゴ":"りんご","鮭":"さけ","桃":"もも","山いも":"やまいも","乳及び乳製品":"乳","小⻨":"小麦","ゴマ":"ごま",
 }
 def norm(s): return re.sub(r"\s+", "", unicodedata.normalize("NFKC", s or ""))
 def canon(h):
@@ -42,9 +42,12 @@ CONF = {
  "dennys":   dict(contains="●", maybe="", name_col=0, cat_blank=True, nfkc=True),
  "subway":   dict(contains="●", maybe="▲", name_col=0, carry=True),   # 商品名の下に構成要素（パン・具・ソース）が並ぶ → 和集合
  "pronto":   dict(contains="●", maybe="", name_col=0),
- "misdo":    dict(contains="●", maybe="", name_col=0, cat_blank=True, cat_strip="▼"),
+ "misdo":    dict(contains="●", maybe="", name_col=0, cat_none=True, cat_strip="▼"),
  "takakura": dict(contains="●", maybe="", name_col=0, cat_blank=True, cat_strip="【】"),
- "krispy":   dict(contains="●", maybe="△", name_col=0, cat_blank=True),
+ "krispy":   dict(contains="●", maybe="△", name_col=0, cat_none=True),
+ "gongcha":  dict(contains="○", maybe="", name_col=1, cat_col=0, nfkc=True),
+ "yamaokaya":dict(contains="●", maybe="△", name_col=0, min_hits=10),   # 公開は16品目
+ "kagetsu":  dict(contains="●", maybe="", name_col=0, cat_none=True),   # 旧品目表（松茸あり・マカダミアなし）
  "sato":     dict(contains="○", maybe="", name_col=1, cat_col=0, cat_first=True, min_hits=8),   # 特定原材料8品目のみ
  "yakinikuking": dict(contains="●", maybe="", name_col=1, cat_col=0, cat_carry=True, min_hits=8),
 }
@@ -76,6 +79,8 @@ def main(chain, pdf, out):
                     has_marks = any(marks.values())
                     if c.get("cat_rows") and name.startswith("【"):
                         cat = name.strip("【】").split("／")[0]; continue
+                    if c.get("cat_none") and name and all(row[i] is None for i in header):
+                        cat = name.strip(c.get("cat_strip", "")); continue          # 記号欄が結合セルの行だけを分類見出しにする（空欄の行はアレルゲンなしの商品）
                     if c.get("cat_blank") and name and not has_marks and not any(norm(x) for x in row[1:min(header)]):
                         cat = name.strip(c.get("cat_strip", "")); continue          # 記号も数値もない行は分類見出し
                     if c.get("carry"):

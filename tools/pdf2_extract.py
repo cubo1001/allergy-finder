@@ -207,6 +207,30 @@ elif chain == "steakdon":
                         if len(marks) != len(cols) or not all(m in ("-", "－", "○", "▲") for m in marks): continue
                         add(c[0], fcat, {al: ("c" if c[i] == "○" else "x") for i, al in cols.items() if c[i] in ("○", "▲")})
     covered, no_contam = sorted(set(H.values())), False
+elif chain.startswith("stm_"):
+    # サンマルクグループ共通（stm_cafe / stm_kamakura / stm_kurashiki / stm_saintmarc）。2〜9列目に特定原材料8品目の名前、10列目「その他」に残り20品目の名前を列挙
+    ORDER = ["卵", "乳", "小麦", "そば", "落花生", "えび", "かに", "くるみ"]
+    AL = {"キウイ": "キウイフルーツ", "桃": "もも", "山芋": "やまいも", "乳成分": "乳", "麦": "小麦", "りん": "りんご"}   # 「りん」はセル幅で切れた りんご
+    cat = ""
+    with pdfplumber.open(pdf) as p:
+        for pg in p.pages:
+            for tb in pg.extract_tables():
+                for r in tb:
+                    c = [re.sub(r"\s+", " ", x or "").strip() for x in r]
+                    if len(c) < 10 or not c[0] or c[0] == "メニュー名称": continue
+                    if all(x is None for x in r[1:10]): cat = c[0]; continue
+                    a = {al: "c" for al, x in zip(ORDER, c[1:9]) if x}
+                    ws = [AL.get(w, w) for w in re.split(r"[ 、,・]+", unicodedata.normalize("NFKC", c[9])) if w]
+                    k = 0
+                    while k < len(ws):
+                        w = ws[k]
+                        if w not in ALL and k + 1 < len(ws) and AL.get(w + ws[k + 1], w + ws[k + 1]) in ALL:   # セル内で折り返された名前
+                            w = AL.get(w + ws[k + 1], w + ws[k + 1]); k += 1
+                        if w in ALL: a[w] = "c"
+                        else: print("?? unknown", w, "in", c[0])
+                        k += 1
+                    add(re.sub(r"^[0-9０-９]+\s*", "", c[0]), cat, a)
+    covered, no_contam = ALL, True
 json.dump({"chain": chain, "covered": sorted(covered), "no_contam": no_contam, "items": list(items.values())},
           open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(chain, "items", len(items), "covered", len(covered))

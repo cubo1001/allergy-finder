@@ -9,7 +9,7 @@ ALIASES = {
  "ごま":"ごま","さけ":"さけ","さば":"さば","大豆":"大豆","鶏肉":"鶏肉","バナナ":"バナナ","豚肉":"豚肉",
  "マカダミアナッツ":"マカダミアナッツ","もも":"もも","モモ":"もも","やまいも":"やまいも","山芋":"やまいも",
  "りんご":"りんご","ゼラチン":"ゼラチン",
- "海老":"えび","エビ":"えび","カニ":"かに","蟹":"かに","イカ":"いか","リンゴ":"りんご","鮭":"さけ","桃":"もも","山いも":"やまいも","乳及び乳製品":"乳","小⻨":"小麦","ゴマ":"ごま",
+ "海老":"えび","エビ":"えび","カニ":"かに","蟹":"かに","イカ":"いか","リンゴ":"りんご","鮭":"さけ","桃":"もも","山いも":"やまいも","乳及び乳製品":"乳","小⻨":"小麦","ゴマ":"ごま","蕎麦":"そば","鮑":"あわび","イクラ":"いくら",
 }
 def norm(s): return re.sub(r"\s+", "", unicodedata.normalize("NFKC", s or ""))
 def canon(h):
@@ -49,6 +49,7 @@ CONF = {
  "yamaokaya":dict(contains="●", maybe="△", name_col=0, min_hits=10),   # 公開は16品目
  "kagetsu":  dict(contains="●", maybe="", name_col=0, cat_none=True),   # 旧品目表（松茸あり・マカダミアなし）
  "sato":     dict(contains="○", maybe="", name_col=1, cat_col=0, cat_first=True, min_hits=8),   # 特定原材料8品目のみ
+ "katsuya":  dict(contains="○", maybe="△☆", name_col=1, blank_c=True, cat_fn=lambda n: "テイクアウト" if n.startswith("TO") else "店内"),   # △=工場ライン共有・☆=店舗で調理器具共有→混入の可能性、空欄=不明→含む
  "yakinikuking": dict(contains="●", maybe="", name_col=1, cat_col=0, cat_carry=True, min_hits=8),
 }
 
@@ -93,8 +94,10 @@ def main(chain, pdf, out):
                         if c.get("cat_carry"): cc = cc.replace(" ", "")   # 縦書きのカテゴリ名
                         if c.get("cat_first"): cc = cc.split(" ")[0].strip("（）()")   # 結合セルに複数の分類名が入る
                         cat = c.get("cat_map", {}).get(cc, cc) or cat
+                    if c.get("cat_fn"): cat = c["cat_fn"](name)
                     a = {}
                     for al, m in marks.items():
+                        if c.get("blank_c") and has_marks and not m: a[al] = "c"; continue   # 記号の抜け＝不明なので含む扱い
                         if any(ch in m for ch in c["contains"]): a[al] = "c"
                         elif any(ch in m for ch in c["maybe"]): a[al] = "x"
                     if name not in items:

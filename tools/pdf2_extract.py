@@ -231,6 +231,84 @@ elif chain.startswith("stm_"):
                         k += 1
                     add(re.sub(r"^[0-9０-９]+\s*", "", c[0]), cat, a)
     covered, no_contam = ALL, True
+elif chain == "kushitanaka":
+    # ● 含む / ＊ コンタミ / ★1 えび・かにの生息域で採取（混入の可能性）/ ★2 コーンのアレルゲン（含む）/ ○1・○2 ソースに含まれる（含む）
+    # 「確認中」はピスタチオ列のみ（対象外）。品名は「日本語/English」
+    H = {"卵":"卵","乳":"乳","小麦":"小麦","そば":"そば","落花生":"落花生","えび":"えび","かに":"かに","くるみ":"くるみ","カシューナッツ":"カシューナッツ",
+         "ナカッシツュー":"カシューナッツ","あわび":"あわび","いか":"いか","いくら":"いくら","オレンジ":"オレンジ","マナカッダツミア":"マカダミアナッツ",
+         "キウイ":"キウイフルーツ","牛肉":"牛肉","ごま":"ごま","さけ":"さけ","さば":"さば","大豆":"大豆","鶏肉":"鶏肉","バナナ":"バナナ","豚肉":"豚肉",
+         "もも":"もも","やまいも":"やまいも","りんご":"りんご","ゼラチン":"ゼラチン","モンアドー":"アーモンド","アーモンド":"アーモンド"}
+    def mark(x):
+        x = unicodedata.normalize("NFKC", x or "").replace(" ", "").replace("*(★2)", "*")   # ＊(★2) はコーンのコンタミ
+        if not x: return None
+        if "●" in x or "★2" in x or "○" in x or "〇" in x: return "c"
+        if "*" in x or "★1" in x: return "x"
+        return "c"   # 不明な記号は安全側で「含む」
+    with pdfplumber.open(pdf) as p:
+        for pg in p.pages:
+            for tb in pg.extract_tables():
+                if not tb or not tb[0] or not tb[0][0]: continue
+                cat = tb[0][0].split("\n")[0].strip().rstrip("/")
+                if "ホテル" in cat: continue   # 1店舗だけの特別メニュー
+                cols = None
+                for r in tb:
+                    hs = [re.sub(r"[\s/]", "", x or "") for x in r]
+                    if sum(1 for h in hs if h in H) >= 20: cols = {i: H[h] for i, h in enumerate(hs) if h in H}; continue
+                    if not cols or not r[0]: continue
+                    name = r[0].replace("\n", " ").split("/")[0].strip().lstrip("◎").strip()
+                    if not re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", name) or "Specified" in r[0]: continue
+                    if name == "全体": name = cat + "（全体）"
+                    a = {}
+                    for i, al in cols.items():
+                        m = mark(r[i]) if i < len(r) else None
+                        if m: a[al] = m
+                    add(name, cat, a)
+    covered, no_contam = sorted(set(H.values())), False
+elif chain == "shiroku":
+    # イオンイーハート（おひつごはん四六時中）。列: 品名・kcal・食塩・卵 乳 小麦 くるみ エビ カニ カシューナッツ そば 落花生・その他（名前を「,」で列挙）
+    # 全ての料理を同じ調理器具・揚げ油・ゆで麺機で調理（品目ごとの混入表示はなし）
+    H = {"卵":"卵","乳":"乳","小麦":"小麦","くるみ":"くるみ","エビ":"えび","カニ":"かに","カシューナッツ":"カシューナッツ","そば":"そば","落花生":"落花生"}
+    AL = {"キウイ": "キウイフルーツ", "桃": "もも", "山芋": "やまいも", "乳成分": "乳", "マカデミアナッツ": "マカダミアナッツ"}
+    cat = ""
+    with pdfplumber.open(pdf) as p:
+        for pg in p.pages:
+            for tb in pg.extract_tables():
+                cols, other = None, None
+                for r in tb:
+                    hs = [unicodedata.normalize("NFKC", re.sub(r"\s+", "", x or "")) for x in r]
+                    if "メニュー名" in hs:
+                        cols = {i: H[h] for i, h in enumerate(hs) if h in H}
+                        other = next(i for i, h in enumerate(hs) if h.startswith("アレルゲン")); continue
+                    if not cols or not r[0]: continue
+                    name = re.sub(r"\s*※注\d+", "", re.sub(r"\s+", " ", r[0])).strip()
+                    if name.startswith("【") or name.startswith("■"): cat = name.strip("【】■"); continue
+                    a = {al: "c" for i, al in cols.items() if (r[i] or "").strip()}
+                    for w in re.split(r"[,、，\s]+", unicodedata.normalize("NFKC", r[other] or "")):
+                        w = AL.get(w, w)
+                        if w in ALL: a[w] = "c"
+                        elif w and w != "魚介類": print("?? unknown", w, "in", name)
+                    add(name, cat, a)
+    covered, no_contam = ALL, True
+elif chain == "dipperdan":
+    # 4つのPDF（+ でつなぐ: クレープ・クレープ(プラス)・ドリンク・ソフトクリーム）。行 = 品名…・kcal・義務品目の名前・推奨品目の名前（「・」区切り、無しは「ー」）
+    AL = {"落花生(ピーナッツ)": "落花生", "キウイ": "キウイフルーツ", "マカダミア": "マカダミアナッツ"}
+    for one in pdf.split("+"):
+        fcat = "ドリンク" if "drink" in one else "ソフトクリーム・ジェラート" if "other" in one else "クレープ"
+        with pdfplumber.open(one) as p:
+            for pg in p.pages:
+                for tb in pg.extract_tables():
+                    for r in tb:
+                        c = [(x or "").strip() for x in r]
+                        k = max((i for i, x in enumerate(c) if re.fullmatch(r"\d+\s*kcal", x)), default=None)   # サイズ違いで kcal 列が2つある行もある
+                        if k is None or k == 0: continue
+                        name = " ".join(x.replace("\n", " ") for x in c[:k] if x and not re.fullmatch(r"\d+\s*kcal", x))
+                        a = {}
+                        for w in re.split(r"[・、,]+", unicodedata.normalize("NFKC", "・".join(c[k + 1:]).replace("\n", ""))):
+                            w = AL.get(w.strip(), w.strip())
+                            if w in ALL: a[w] = "c"
+                            elif w and w not in ("ー", "-", "−", "―"): print("?? unknown", w, "in", name)
+                        add(name, fcat, a)
+    covered, no_contam = ALL, True
 json.dump({"chain": chain, "covered": sorted(covered), "no_contam": no_contam, "items": list(items.values())},
           open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(chain, "items", len(items), "covered", len(covered))

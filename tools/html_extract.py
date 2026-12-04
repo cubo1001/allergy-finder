@@ -18,6 +18,7 @@ def fetch(u):
 pages = [fetch(u) for u in url.split("+")]
 s = pages[0]
 items, covered = {}, set()
+cat = ""
 def add(name, cat, a):
     name = re.sub(r"\s+", " ", name).strip()
     if not name: return
@@ -82,6 +83,22 @@ elif chain == "rairaitei":
             if al: a[al] = "c"
         add(name, cat, a)
     covered = set(ALL)
+elif chain == "31ice":
+    # 表ごとに見出し（caListLineTitle / caSubListLineTitle）が分類。アレルギー欄は「乳成分・小麦・…」、無しは「ー」
+    ALIAS.update({"マカデミアナッツ": "マカダミアナッツ", "リンゴ": "りんご", "モモ": "もも"})
+    for m in re.finditer(r'<div class="ca(?:Sub)?ListLineTitle">(.*?)</div>|<table.*?</table>', s, re.S):
+        if m.group(1) is not None: cat = T(m.group(1)); continue
+        for r in re.findall(r"<tr[^>]*>(.*?)</tr>", m.group(0), re.S):
+            cells = [T(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", r, re.S)]
+            cells = [c for c in cells if c]
+            if len(cells) < 2 or cells[0] == "商品名": continue
+            a = {}
+            for w in re.split(r"[・、\s]+", cells[1]):
+                al = canon(w)
+                if al: a[al] = "c"
+                elif w not in ("ー", "-", "－", "") and not w.startswith("※"): print("?? unknown", w, "in", cells[0])
+            add(cells[0], cat, a)
+    covered = set(ALL)
 elif chain == "dominos":
     # 行 = 商品 × 生地。セルの class で記号（Contain=含む、MayContain…=工場・店舗での混入の可能性）、title がアレルゲン名
     ALIAS.update({"エビ": "えび", "アーモンドナッツ": "アーモンド", "リンゴ": "りんご"})
@@ -102,6 +119,6 @@ elif chain == "dominos":
                 if not al or st == "DoesNotContainAllergen": continue
                 a[al] = "c" if st == "ContainAllergen" else "x"
             add(name, cat, a)
-json.dump({"chain": chain, "covered": sorted(covered), "no_contam": chain == "hidakaya", "items": list(items.values())},
+json.dump({"chain": chain, "covered": sorted(covered), "no_contam": chain in ("hidakaya", "31ice"), "items": list(items.values())},
           open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(chain, "items", len(items), "covered", len(covered))

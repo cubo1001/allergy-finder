@@ -5,7 +5,10 @@ chains = json.loads(re.search(r"window\.CHAINS = (.*);\n", open(sys.argv[1], enc
 js = open(sys.argv[2], encoding="utf-8").read()
 sc = json.loads(re.search(r"window\.STORE_CHAINS = (.*);\n", js).group(1))
 st = json.loads(re.search(r"window\.STORES = (.*);\n", js).group(1))
-new = [c for c in chains if c["id"] in sys.argv[3:] and c["id"] not in sc]
+# 指定チェーンが既にあれば、その店舗をいったん外して取り直す
+for cid in sys.argv[3:]:
+    if cid in sc: st = [x for x in st if x[0] != sc.index(cid)]
+new = [c for c in chains if c["id"] in sys.argv[3:]]
 alt = "|".join(c["brand"] for c in new)
 q = f'[out:json][timeout:120];area["ISO3166-1"="JP"]->.jp;(nwr["brand:ja"~"^({alt})$"](area.jp);nwr["name"~"^({alt})"](area.jp););out center tags;'
 d = None
@@ -20,10 +23,10 @@ for e in d["elements"]:
     if (e["type"], e["id"]) in seen: continue
     seen.add((e["type"], e["id"])); t = e.get("tags", {}); b = t.get("brand:ja") or t.get("brand") or ""; n = t.get("name") or ""
     c = next((c for c in new if b in c["brand"].split("|")), None) or next((c for c in new if any(re.match(re.escape(p) + r"(?![぀-ヿ])", n) for p in c["brand"].split("|"))), None)
-    if not c or t.get("amenity") not in ("restaurant", "fast_food", "cafe", "food_court", None) or "disused" in t.get("amenity",""): continue
+    if not c or t.get("amenity") not in ("restaurant", "fast_food", "cafe", "food_court", "pub", "bar", None) or "disused" in t.get("amenity",""): continue
     lat = e.get("lat") or e.get("center", {}).get("lat"); lon = e.get("lon") or e.get("center", {}).get("lon")
     if lat is None: continue
-    if c["id"] not in sc: sc.append(c["id"])
+    if c["id"] not in sc: sc.append(c["id"])   # 既にあれば同じ番号を使う
     br = t.get("branch") or n
     for p in sorted(c["brand"].split("|") + [c["name"]], key=len, reverse=True): br = br.replace(p, "")
     st.append([sc.index(c["id"]), round(lat, 5), round(lon, 5), br.strip(" 　・-")]); cnt[c["name"]] = cnt.get(c["name"], 0) + 1

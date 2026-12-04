@@ -10,7 +10,7 @@ q = f"""[out:json][timeout:180];
 area["ISO3166-1"="JP"]->.jp;
 (
   nwr["brand:ja"~"^({alt})$"](area.jp);
-  nwr["amenity"~"restaurant|fast_food|cafe"]["name"~"^({alt})"](area.jp);
+  nwr["amenity"~"restaurant|fast_food|cafe|pub|bar"]["name"~"^({alt})"](area.jp);
 );
 out center tags;"""
 EPS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]

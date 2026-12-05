@@ -206,13 +206,14 @@ function mallContains(m, lat, lon, tolM = 25) { return inShape(m[4], m[2], m[3],
 // 今いる場所を含むモール（なければ近い順の候補）
 function mallsAround(lat, lon) {
   const list = (window.MALLS || []).map(m => ({ m, d: distKm(lat, lon, m[2], m[3]) })).filter(x => x.d <= 3);
-  const inside = list.filter(x => mallContains(x.m, lat, lon, 60)).sort((a, b) => a.d - b.d);
+  const inside = list.filter(x => mallContains(x.m, lat, lon, 60)).sort((a, b) => (b.m[5] != null) - (a.m[5] != null) || a.d - b.d);
   const near = list.filter(x => !inside.includes(x)).sort((a, b) => a.d - b.d).slice(0, 10);
   return { inside, near };
 }
 function mallsByName(q) {
   const k = nrm(q); if (!k) return [];
-  return (window.MALLS || []).filter(m => nrm(m[0]).includes(k)).slice(0, 30).map(m => ({ m, d: null }));
+  return (window.MALLS || []).filter(m => nrm(m[0]).includes(k) || (m[5] != null && nrm(TENANTS[m[5]][0]).includes(k)))
+    .sort((a, b) => (b[5] != null) - (a[5] != null)).slice(0, 40).map(m => ({ m: m[5] != null ? [TENANTS[m[5]][0], ...m.slice(1)] : m, d: null }));
 }
 // モール内の対応店舗。外形の中（＋25m）か、店名にモール名が入っていて 500m 以内の店
 function mallStores(m) {
@@ -224,7 +225,17 @@ function mallStores(m) {
     .sort((a, b) => b.fc - a.fc || a.chain.genre.localeCompare(b.chain.genre, "ja") || a.chain.name.localeCompare(b.chain.name, "ja"));
 }
 function mallResult(m) {
-  return { label: m[0], stores: mallStores(m), mall: m };
+  const T = m[5] != null && window.TENANTS ? TENANTS[m[5]] : null;
+  if (!T) return { label: m[0], stores: mallStores(m), mall: m };
+  // 公式サイトの飲食テナント一覧：対応チェーンはメニュー判定、それ以外は店名だけ
+  const byId = Object.fromEntries(CHAINS.map(c => [c.id, c]));
+  const stores = [], rows = [];
+  for (const [name, floor, fc, kids, cid] of T[2]) {
+    const chain = byId[cid];
+    rows.push({ name, floor, fc, kids, si: chain ? stores.length : null });
+    if (chain) stores.push({ chain, name, lat: m[2], lon: m[3], br: "", dist: null, floor });
+  }
+  return { label: m[0], stores, mall: m, tenants: rows, src: T[1] };
 }
 function distKm(a, b, c, d) {
   const R = 6371, r = Math.PI / 180;
@@ -247,7 +258,8 @@ async function runSearch() {
     if (s.mode === "mall") {
       const p = await getPosition();
       const { inside, near } = mallsAround(p.latitude, p.longitude);
-      if (inside.length === 1) { results = mallResult(inside[0].m); searching = false; rerender(); return; }
+      const official = inside.filter(x => x.m[5] != null);
+      if (inside.length === 1 || official.length === 1) { results = mallResult((official[0] || inside[0]).m); searching = false; rerender(); return; }
       results = { pick: [...inside, ...near], pickLabel: inside.length ? "いる場所に重なるモールが複数あります" : "近くのショッピングモール（3km以内）" };
       searching = false; rerender(); return;
     }
@@ -283,7 +295,31 @@ function storeCard(st, i, avoid) {
     ${c.unknown.length ? `<div style="margin-top:6px"><span class="tag mid">${c.unknown.map(i => esc(A[i])).join("・")}は情報なし</span></div>` : ""}
   </div>`;
 }
+function tenantList(r, avoid) {
+  const card = row => {
+    const kid = row.kids ? `<span class="tag ok">👶キッズメニュー</span>` : "";
+    if (row.si == null) return `<div class="menu-item"><span>${esc(row.name)}<br><small class="meta">${esc(row.floor)}</small></span><span class="tags">${kid}<span class="tag mid">アレルゲン情報なし</span></span></div>`;
+    const st = r.stores[row.si], c = chainStats(st.chain);
+    return `<div class="card store ${avoid.length && !c.ok ? "zero" : ""}" data-store="${row.si}">
+      <div class="top"><div class="name">${esc(row.name)}</div>
+        <div class="count">${avoid.length ? `${c.ok}<small> / ${c.total}品</small>` : `<small>${c.total}品</small>`}</div></div>
+      <div class="meta">${esc(row.floor)} ・ ${esc(st.chain.genre)}</div>
+      ${kid || c.unknown.length ? `<div style="margin-top:6px">${kid}${c.unknown.length ? `<span class="tag mid">${c.unknown.map(i => esc(A[i])).join("・")}は情報なし</span>` : ""}</div>` : ""}
+    </div>`;
+  };
+  const score = row => row.si == null ? -1 : (() => { const c = chainStats(r.stores[row.si].chain); return avoid.length ? c.ok / c.total : 1; })();
+  const sec = (title, list) => {
+    if (!list.length) return "";
+    const known = list.filter(x => x.si != null).sort((a, b) => score(b) - score(a)), other = list.filter(x => x.si == null);
+    return `<div class="cat-title">${title}（${list.length}店・うち情報あり${known.length}店）</div>` + known.map(card).join("") +
+      (other.length ? `<details><summary>アレルゲン情報がない店（${other.length}店）</summary><div class="card">${other.map(card).join("")}</div></details>` : "");
+  };
+  return sec("🍜 フードコート", r.tenants.filter(x => x.fc === 1)) + sec("🍽 レストラン・カフェなど", r.tenants.filter(x => x.fc === 0)) +
+    sec("🍴 飲食店（フードコート・レストランの区別なし）", r.tenants.filter(x => x.fc == null)) +
+    `<p class="foot">店舗一覧：<a href="${esc(r.src)}" target="_blank" rel="noopener">モール公式サイト</a>（${esc(window.TENANTS_UPDATED || "")}時点）。メニュー判定は各チェーンの公式アレルゲン情報（チェーン共通。モール内の店舗限定メニューは含まれないことがあります）。</p>`;
+}
 function mallList(r, avoid) {
+  if (r.tenants) return tenantList(r, avoid);
   if (!r.stores.length) return `<div class="empty">このモールでは対応チェーンのお店が見つかりませんでした。<br>（地図データに店舗が登録されていない場合もあります）</div>`;
   const idx = r.stores.map((st, i) => [st, i]);
   const fc = idx.filter(([st]) => st.fc), other = idx.filter(([st]) => !st.fc);
@@ -348,7 +384,7 @@ function render() {
       res = `<h2>${esc(results.pickLabel)}</h2>` + (results.pick.length ? results.pick.map((x, i) => `
         <div class="card store" data-mall="${i}"><div class="top"><div class="name">${esc(x.m[0])}</div>
           <div class="count"><small>${x.d != null ? (x.d < 1 ? Math.round(x.d * 1000) + "m" : x.d.toFixed(1) + "km") : ""}</small></div></div>
-          <div class="meta">${x.m[1] === "d" ? "百貨店" : "ショッピングモール"}</div></div>`).join("")
+          <div class="meta">${x.m[1] === "d" ? "百貨店" : "ショッピングモール"}${x.m[5] != null ? " ・ 公式の飲食店一覧あり" : ""}</div></div>`).join("")
         : `<div class="empty">見つかりませんでした。モール名で検索してみてください。</div>`);
     }
     else if (results) {
@@ -364,7 +400,7 @@ function render() {
         groups.forEach(g => g.stats = chainStats(g.chain));
         groups.sort((a, b) => b.stats.ok / b.stats.total - a.stats.ok / a.stats.total);
       }
-      res = `<h2>${esc(results.label)}：${results.stores.length}店</h2>` + (avoid.length ? "" : `<div class="notice">避けたい食材を選ぶと、食べられるメニュー数が表示されます。</div>`) +
+      res = `<h2>${esc(results.label)}：${results.tenants ? results.tenants.length : results.stores.length}店</h2>` + (avoid.length ? "" : `<div class="notice">避けたい食材を選ぶと、食べられるメニュー数が表示されます。</div>`) +
         (results.mall ? mallList(results, avoid) :
         results.grouped && groups.length ? groups.map(g => `
           <div class="card store ${avoid.length && !g.stats.ok ? "zero" : ""}" data-group="${g.chain.id}">
@@ -382,7 +418,7 @@ function render() {
             ${c.unknown.length ? `<div style="margin-top:6px"><span class="tag mid">${c.unknown.map(i => esc(A[i])).join("・")}は情報なし</span></div>` : ""}
           </div>`;
         }).join("") : `<div class="empty">対応チェーンのお店が見つかりませんでした。<br>範囲を広げるか、別の地域で試してください。</div>`) +
-        (results.mall ? `<p class="foot">モールの範囲と店舗の位置は地図データ（OpenStreetMap）から推定しています。実際に入っているお店の一部しか載っていないことがあります。「フードコート」は地図上でフードコート内と確認できた店のみで、それ以外の店もフードコート内の場合があります。</p>` : "") +
+        (results.mall && !results.tenants ? `<p class="foot">モールの範囲と店舗の位置は地図データ（OpenStreetMap）から推定しています。実際に入っているお店の一部しか載っていないことがあります。「フードコート」は地図上でフードコート内と確認できた店のみで、それ以外の店もフードコート内の場合があります。</p>` : "") +
         `<p class="foot">店舗位置：© OpenStreetMap contributors（${esc(window.STORES_UPDATED)}時点。実際の店舗の一部が載っていないことがあります）</p>`;
     }
     app.innerHTML = `

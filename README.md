@@ -38,6 +38,12 @@
 
 未対応：ココス・丸亀製麺・安楽亭（自動取得を拒否）、ケンタッキー・餃子の王将・天下一品（画像のみでOCRが必要）、ウェンディーズ・ファーストキッチン（表の列が結合されていて読み取り不可）、ゆで太郎・富士そば・やよい軒・大戸屋・ほっともっと・一風堂（一覧表が見つからない）
 
+## ショッピングモール検索
+「モールで」を選ぶと、現在地を含むショッピングモール（なければ3km以内の候補）を判定し、その中の対応チェーンの店を「フードコート」「レストラン・カフェなど」に分けて表示する。モール名での検索も可。
+- モールの外形・フードコートの範囲は OpenStreetMap の shop=mall / department_store / amenity=food_court（malls.js）
+- モール内の店＝外形の中（＋25m）にある店、または店名にモール名を含み500m以内の店
+- フードコート＝フードコートの範囲内にある店、または店名に「フードコート」を含む店（それ以外もフードコート内の場合あり）
+
 ## 記号の扱い
 - 「含む」… 原材料に使用（マクドナルドの揚げ油の原材料もここに含める）
 - 「混入の可能性」… 調理器具・揚げ油・工場ラインの共有など。画面のチェックで除外できる
@@ -58,6 +64,7 @@
    - `html_extract.py dominos "<ピザURL>+<サイドURL>" out/dominos.json`
    - `pdf2_extract.py ikinari|steakdon|stm_cafe|stm_kamakura|stm_kurashiki|stm_saintmarc …`（steakdon は5つのPDFを + でつなぐ）、`torikizoku_extract.py out/torikizoku.json`
    - `pdf_extract.py` の CONF: `cat_none` は記号欄が結合セルの行だけを分類見出しにする（空欄の行はアレルゲンなしの商品として残す）
+   - モール：`malls_build.py <overpass_geom.json> stores.js malls.js`（クエリはファイル冒頭に記載）
    - Overpass が混雑して全件取得に失敗するときは `stores_add.py data.js stores.js <id> …` で新チェーン分だけ既存の stores.js に追加できる
 4. `python tools/build.py out data.js` で `data.js` を作成
 5. `python tools/stores_fetch.py data.js stores.js` で店舗位置を更新（混雑で失敗したら時間をおいて再実行。`--cached` で前回取得分を再利用）

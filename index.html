@@ -115,6 +115,7 @@
 
 <script src="data.js"></script>
 <script src="stores.js"></script>
+<script src="malls.js"></script>
 <script>
 const A = window.ALLERGENS;                       // 28品目
 const REQUIRED = A.slice(0, 8);
@@ -167,7 +168,7 @@ function allStores() {
   const byId = Object.fromEntries(CHAINS.map(c => [c.id, c]));
   const map = window.STORE_CHAINS ? STORE_CHAINS.map(id => byId[id]) : CHAINS;
   return (allStores.cache ||= STORES.filter(s => map[s[0]]).map(([ci, lat, lon, br]) => ({
-    chain: map[ci], lat, lon, name: map[ci].name + (br ? " " + br : ""), dist: null })));
+    chain: map[ci], lat, lon, br: br || "", name: map[ci].name + (br ? " " + br : ""), dist: null })));
 }
 // 点が多角形の中にあるか（GeoJSON Polygon / MultiPolygon）
 function inRing(lon, lat, ring) {
@@ -192,6 +193,39 @@ async function findCity(pref, city) {
   const core = pref === "北海道" ? pref : pref.replace(/[都府県]$/, "");   // 「東京都」は「東京」と表記されることがある
   return list.find(x => x.geojson && /Polygon/.test(x.geojson.type) && (x.display_name || "").includes(core)) || null;
 }
+// ---------- ショッピングモール（malls.js：OSM のモール・百貨店・フードコートの外形） ----------
+const nrm = t => String(t || "").normalize("NFKC").toLowerCase().replace(/[\s・\-‐－ー〜~]/g, "");
+// shape は外形の配列 [[[lat,lon],...],...] か、外形がない施設は半径(m)
+function inShape(shape, cLat, cLon, lat, lon, tolM) {
+  if (typeof shape === "number") return distKm(cLat, cLon, lat, lon) * 1000 <= shape + tolM;
+  const t = tolM / 111000;
+  const pts = [[0, 0], [t, 0], [-t, 0], [0, t], [0, -t]];
+  return shape.some(r => pts.some(([dy, dx]) => inRing(lon + dx, lat + dy, r.map(([a, b]) => [b, a]))));
+}
+function mallContains(m, lat, lon, tolM = 25) { return inShape(m[4], m[2], m[3], lat, lon, tolM); }
+// 今いる場所を含むモール（なければ近い順の候補）
+function mallsAround(lat, lon) {
+  const list = (window.MALLS || []).map(m => ({ m, d: distKm(lat, lon, m[2], m[3]) })).filter(x => x.d <= 3);
+  const inside = list.filter(x => mallContains(x.m, lat, lon, 60)).sort((a, b) => a.d - b.d);
+  const near = list.filter(x => !inside.includes(x)).sort((a, b) => a.d - b.d).slice(0, 10);
+  return { inside, near };
+}
+function mallsByName(q) {
+  const k = nrm(q); if (!k) return [];
+  return (window.MALLS || []).filter(m => nrm(m[0]).includes(k)).slice(0, 30).map(m => ({ m, d: null }));
+}
+// モール内の対応店舗。外形の中（＋25m）か、店名にモール名が入っていて 500m 以内の店
+function mallStores(m) {
+  const key = nrm(m[0]);
+  const fcs = (window.FOODCOURTS || []).filter(f => distKm(m[2], m[3], f[0], f[1]) < 2);
+  return allStores().filter(st => Math.abs(st.lat - m[2]) < 0.02 && Math.abs(st.lon - m[3]) < 0.02)
+    .filter(st => mallContains(m, st.lat, st.lon) || (key.length >= 3 && nrm(st.br).includes(key) && distKm(m[2], m[3], st.lat, st.lon) < 0.5))
+    .map(st => ({ ...st, fc: /フードコート|food ?court/i.test(st.br) || fcs.some(f => inShape(f[2], f[0], f[1], st.lat, st.lon, 10)) }))
+    .sort((a, b) => b.fc - a.fc || a.chain.genre.localeCompare(b.chain.genre, "ja") || a.chain.name.localeCompare(b.chain.name, "ja"));
+}
+function mallResult(m) {
+  return { label: m[0], stores: mallStores(m), mall: m };
+}
 function distKm(a, b, c, d) {
   const R = 6371, r = Math.PI / 180;
   const x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2;
@@ -210,6 +244,13 @@ async function runSearch() {
   searching = true; results = null; rerender();
   try {
     let label, stores;
+    if (s.mode === "mall") {
+      const p = await getPosition();
+      const { inside, near } = mallsAround(p.latitude, p.longitude);
+      if (inside.length === 1) { results = mallResult(inside[0].m); searching = false; rerender(); return; }
+      results = { pick: [...inside, ...near], pickLabel: inside.length ? "いる場所に重なるモールが複数あります" : "近くのショッピングモール（3km以内）" };
+      searching = false; rerender(); return;
+    }
     if (s.mode === "here") {
       const p = await getPosition();
       stores = allStores().map(st => ({ ...st, dist: distKm(p.latitude, p.longitude, st.lat, st.lon) }))
@@ -230,6 +271,24 @@ async function runSearch() {
     results = { error: e.message || String(e) };
   }
   searching = false; rerender();
+}
+
+// モール内の店舗一覧（フードコート／その他に分ける）
+function storeCard(st, i, avoid) {
+  const c = chainStats(st.chain);
+  return `<div class="card store ${avoid.length && !c.ok ? "zero" : ""}" data-store="${i}">
+    <div class="top"><div class="name">${esc(st.name)}</div>
+      <div class="count">${avoid.length ? `${c.ok}<small> / ${c.total}品</small>` : `<small>${c.total}品</small>`}</div></div>
+    <div class="meta">${esc(st.chain.genre)}</div>
+    ${c.unknown.length ? `<div style="margin-top:6px"><span class="tag mid">${c.unknown.map(i => esc(A[i])).join("・")}は情報なし</span></div>` : ""}
+  </div>`;
+}
+function mallList(r, avoid) {
+  if (!r.stores.length) return `<div class="empty">このモールでは対応チェーンのお店が見つかりませんでした。<br>（地図データに店舗が登録されていない場合もあります）</div>`;
+  const idx = r.stores.map((st, i) => [st, i]);
+  const fc = idx.filter(([st]) => st.fc), other = idx.filter(([st]) => !st.fc);
+  return (fc.length ? `<div class="cat-title">🍜 フードコート（${fc.length}）</div>` + fc.map(([st, i]) => storeCard(st, i, avoid)).join("") : "") +
+    (other.length ? `<div class="cat-title">🍽 レストラン・カフェなど（${other.length}）</div>` + other.map(([st, i]) => storeCard(st, i, avoid)).join("") : "");
 }
 
 // ---------- 画面: 共通パーツ ----------
@@ -285,6 +344,13 @@ function render() {
     let res = "";
     if (searching) res = `<div class="empty"><div class="spinner"></div>お店をさがしています…</div>`;
     else if (results?.error) res = `<div class="card" style="color:var(--warn)">${esc(results.error)}</div>`;
+    else if (results?.pick) {
+      res = `<h2>${esc(results.pickLabel)}</h2>` + (results.pick.length ? results.pick.map((x, i) => `
+        <div class="card store" data-mall="${i}"><div class="top"><div class="name">${esc(x.m[0])}</div>
+          <div class="count"><small>${x.d != null ? (x.d < 1 ? Math.round(x.d * 1000) + "m" : x.d.toFixed(1) + "km") : ""}</small></div></div>
+          <div class="meta">${x.m[1] === "d" ? "百貨店" : "ショッピングモール"}</div></div>`).join("")
+        : `<div class="empty">見つかりませんでした。モール名で検索してみてください。</div>`);
+    }
     else if (results) {
       const avoid = avoidIdx();
       // 市区町村検索はチェーンごとにまとめる（メニューはチェーン共通のため）
@@ -299,7 +365,8 @@ function render() {
         groups.sort((a, b) => b.stats.ok / b.stats.total - a.stats.ok / a.stats.total);
       }
       res = `<h2>${esc(results.label)}：${results.stores.length}店</h2>` + (avoid.length ? "" : `<div class="notice">避けたい食材を選ぶと、食べられるメニュー数が表示されます。</div>`) +
-        (results.grouped && groups.length ? groups.map(g => `
+        (results.mall ? mallList(results, avoid) :
+        results.grouped && groups.length ? groups.map(g => `
           <div class="card store ${avoid.length && !g.stats.ok ? "zero" : ""}" data-group="${g.chain.id}">
             <div class="top"><div class="name">${esc(g.chain.name)}</div>
               <div class="count">${avoid.length ? `${g.stats.ok}<small> / ${g.stats.total}品</small>` : `<small>${g.stats.total}品</small>`}</div></div>
@@ -315,18 +382,21 @@ function render() {
             ${c.unknown.length ? `<div style="margin-top:6px"><span class="tag mid">${c.unknown.map(i => esc(A[i])).join("・")}は情報なし</span></div>` : ""}
           </div>`;
         }).join("") : `<div class="empty">対応チェーンのお店が見つかりませんでした。<br>範囲を広げるか、別の地域で試してください。</div>`) +
+        (results.mall ? `<p class="foot">モールの範囲と店舗の位置は地図データ（OpenStreetMap）から推定しています。実際に入っているお店の一部しか載っていないことがあります。「フードコート」は地図上でフードコート内と確認できた店のみで、それ以外の店もフードコート内の場合があります。</p>` : "") +
         `<p class="foot">店舗位置：© OpenStreetMap contributors（${esc(window.STORES_UPDATED)}時点。実際の店舗の一部が載っていないことがあります）</p>`;
     }
     app.innerHTML = `
       <div class="card">${allergenPicker()}</div>
       <div class="card">
         <h2>どこでさがす？</h2>
-        <div class="seg"><button data-mode="here" class="${s.mode === "here" ? "on" : ""}">現在地の近く</button><button data-mode="city" class="${s.mode === "city" ? "on" : ""}">市区町村で</button></div>
-        <div style="margin-top:12px">${s.mode === "here" ? `
+        <div class="seg"><button data-mode="here" class="${s.mode === "here" ? "on" : ""}">現在地の近く</button><button data-mode="mall" class="${s.mode === "mall" ? "on" : ""}">モールで</button><button data-mode="city" class="${s.mode === "city" ? "on" : ""}">市区町村で</button></div>
+        <div style="margin-top:12px">${s.mode === "mall" ? `
+          <div class="meta">現在地から、今いるショッピングモールを判定します。モール名でもさがせます。</div>
+          <div class="row" style="margin-top:8px"><input type="text" id="mallq" value="${esc(s.mallq || "")}" placeholder="モール名（例：イオンモール、ららぽーと）"><button id="mallqBtn" style="flex:none">名前で</button></div>` : s.mode === "here" ? `
           <select id="radius">${[1, 3, 5, 10].map(r => `<option value="${r}" ${s.radius === r ? "selected" : ""}>${r}km 以内</option>`).join("")}</select>` : `
           <div class="row"><select id="pref" style="flex:0 0 40%">${PREFS.map(p => `<option ${s.pref === p ? "selected" : ""}>${p}</option>`).join("")}</select>
           <input type="text" id="city" value="${esc(s.city)}" placeholder="例：世田谷区、横浜市"></div>`}</div>
-        <button class="primary" id="go" style="width:100%;margin-top:12px" ${searching ? "disabled" : ""}>この条件でさがす</button>
+        <button class="primary" id="go" style="width:100%;margin-top:12px" ${searching ? "disabled" : ""}>${s.mode === "mall" ? "今いるモールでさがす" : "この条件でさがす"}</button>
       </div>
       ${results && !results.error ? NOTICE : ""}
       ${res}`;
@@ -339,6 +409,14 @@ function render() {
       c.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) runSearch(); };
     }
     document.getElementById("go").onclick = runSearch;
+    const mq = document.getElementById("mallq");
+    if (mq) {
+      const byName = () => { s.mallq = mq.value; save(); results = { pick: mallsByName(mq.value), pickLabel: `「${mq.value.trim()}」のモール` }; rerender(); };
+      mq.oninput = () => { s.mallq = mq.value; save(); };
+      mq.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) byName(); };
+      document.getElementById("mallqBtn").onclick = byName;
+    }
+    document.querySelectorAll("[data-mall]").forEach(el => el.onclick = () => { results = mallResult(results.pick[+el.dataset.mall].m); rerender(); });
     document.querySelectorAll("[data-store]").forEach(el => el.onclick = () => go({ name: "store", i: +el.dataset.store }));
     document.querySelectorAll("[data-group]").forEach(el => el.onclick = () => go({ name: "store", group: el.dataset.group }));
     return;

@@ -62,7 +62,7 @@ for mall in raw:
     if cands:
         best = min(cands, key=lambda i: (abs(MALLS[i][2] - pos[0]) + abs(MALLS[i][3] - pos[1])) if pos else 0)
         if len(MALLS[best]) == 5: MALLS[best].append(ti); linked += 1; continue
-    # 名前で位置を調べ、だめなら住所を町名までにして調べる → 近くの OSM のイオン／ららぽーとの外形に対応づける
+    # 名前で位置を調べ、だめなら住所を町名までにして調べる → 近くの OSM の同じブランドの外形に対応づける
     rad = 300
     p_name = geocode(re.sub(r"[（(].*", "", mall["mall"]).replace("／", " "))
     p_town = geocode(re.sub(r"[0-9０-９一二三四五六七八九十丁目番地号字大\-－ー].*$", "", mall["addr"])) if mall.get("addr") else None
@@ -70,10 +70,10 @@ for mall in raw:
     pos = p_name or p_town or pos
     if not p_name: rad = 800
     if pos:
-        suffix = re.sub(r"^(イオンモール|イオン|ららぽーと)", "", re.sub(r"[（(／].*", "", mall["mall"]))
+        suffix = re.sub(r"^(イオンモール|イオンタウン|イオン|ららぽーと|アリオ|ゆめタウン|ゆめモール)", "", re.sub(r"[（(／].*", "", mall["mall"]))
         def ok(m):
             n = nrm(m[0])
-            return len(m) == 5 and (n in ("イオンモール", "イオン", "aeonmall", "lalaport", "ららぽーと") or (len(suffix) >= 2 and nrm(suffix)[:2] in n and re.search(r"イオン|aeon|ららぽーと|lalaport", n)))
+            return len(m) == 5 and (n in ("イオンモール", "イオン", "aeonmall", "lalaport", "ららぽーと", "イオンタウン", "aeontown", "アリオ", "ario", "ゆめタウン", "youmetown") or (len(suffix) >= 2 and nrm(suffix)[:2] in n and re.match(r"(三井ショッピングパーク|mitsuishoppingpark)?(イオン|aeon|ららぽーと|lalaport|アリオ|ario|ゆめタウン|ゆめモール|youme)", n)))
         near = [i for i, m in enumerate(MALLS) if ok(m) and abs(m[2] - pos[0]) < (0.012 if rad == 300 else 0.03) and abs(m[3] - pos[1]) < (0.015 if rad == 300 else 0.035)]
         if near:
             best = min(near, key=lambda i: abs(MALLS[i][2] - pos[0]) + abs(MALLS[i][3] - pos[1]))

@@ -48,6 +48,7 @@ META = [
  ("shiroku","おひつごはん四六時中","丼・定食","おひつごはん四六時中|四六時中","https://www.aeoneaheart.co.jp/special/foodcourtallergy/","2026-11-20","イオンのフードコート店。全料理を同じ調理器具・揚げ油・ゆで麺機で調理。おひつは白だし・薬味・たれを含まない（別項目）"),
  ("katsuya","かつや","丼・定食","かつや|とんかつ かつや","https://www.arclandservice.co.jp/katsuya/menu/","2026-11-24","△は工場の製造ライン共有、☆は店舗での調理器具共有（どちらも混入の可能性として表示）"),
  ("ringer","リンガーハット","麺・中華","リンガーハット","https://www.ringerhut.jp/quality/allergy-nutrition_value/","2026-11-16",""),
+ ("hanamaru","はなまるうどん","麺・中華","はなまるうどん|はなまる","https://www.hanamaruudon.com/menu/","2026-12-09","△はうどんの調理工程での卵の付着（混入の可能性として表示）。天ぷら等は店舗で揚げ油を共用、おでんは同じ鍋。記号欄が読み取れなかった数品は除外"),
  ("hidakaya","日高屋","麺・中華","日高屋|熱烈中華食堂日高屋","https://hidakaya.hiday.co.jp/hits/ja/menu/allergy.html","2026-12-03取得","原材料のみ掲載"),
  ("kourakuen","幸楽苑","麺・中華","幸楽苑","https://www.kourakuen.co.jp/upload/pdf/allergy.pdf","2026-12-03取得",""),
  ("osakaohsho","大阪王将","麺・中華","大阪王将","https://www.osaka-ohsho.com/menu/pdf/allergen.pdf","2026-12-03取得","原材料のみ掲載"),
@@ -79,6 +80,7 @@ META = [
  ("gongcha","ゴンチャ","カフェ・スイーツ","ゴンチャ|Gong cha|貢茶","https://www.gongcha.co.jp/wp-content/themes/gongcha/pdf/gongcha_Allergy_Energy_and_Caffeine.pdf","2026-11-26","混入の可能性は非公開"),
  ("31ice","サーティワン アイスクリーム","カフェ・スイーツ","サーティワン アイスクリーム|サーティワンアイスクリーム|サーティワン|バスキン・ロビンス|Baskin-Robbins","https://www.31ice.co.jp/contents/calorieallergy/","2026-12-04取得","アレルギーのある人には混入を避けるためカップ（とアイスクリームケーキ）のみの販売。そば・えび・かに・あわび・いか・いくら・牛肉・さけ・さば・鶏肉・豚肉・やまいもは店で使っていない"),
  ("dipperdan","ディッパーダン","カフェ・スイーツ","ディッパーダン|DIPPER DAN","https://dipperdan.jp/allergen/","2026-10-15","混入の可能性は非公開"),
+ ("beardpapa","ビアードパパ","カフェ・スイーツ","ビアードパパ|ビアードパパの作りたて工房|beard papa","https://www.beardpapa.jp/","2026-10-29","混入の可能性は非公開（小麦・卵・乳など13品目を使う設備で製造）。※付きは一部店舗限定"),
 ]
 def clean(n):
     n = html.unescape(n).replace("®","").replace("　"," ")

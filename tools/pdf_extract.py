@@ -50,6 +50,7 @@ CONF = {
  "kagetsu":  dict(contains="●", maybe="", name_col=0, cat_none=True),   # 旧品目表（松茸あり・マカダミアなし）
  "sato":     dict(contains="○", maybe="", name_col=1, cat_col=0, cat_first=True, min_hits=8),   # 特定原材料8品目のみ
  "katsuya":  dict(contains="○", maybe="△☆", name_col=1, blank_c=True, cat_fn=lambda n: "テイクアウト" if n.startswith("TO") else "店内"),   # △=工場ライン共有・☆=店舗で調理器具共有→混入の可能性、空欄=不明→含む
+ "hanamaru": dict(contains="●", maybe="▲△", name_col=1, cat_col=0, carry=True, hdr_first=True, skip_none=True, cat_carry=True),   # △=うどん調理工程での卵の付着
  "yakinikuking": dict(contains="●", maybe="", name_col=1, cat_col=0, cat_carry=True, min_hits=8),
 }
 
@@ -68,7 +69,7 @@ def main(chain, pdf, out):
             if len(re.findall(r"[぀-ヿ]", page.extract_text() or "")) < 50: continue  # 外国語版ページは除外
             for t in page.extract_tables():
                 for row in t:
-                    cols = {i: canon(x) for i, x in enumerate(row)}
+                    cols = {i: canon((x or "").split("\n")[0] if c.get("hdr_first") else x) for i, x in enumerate(row)}   # hdr_first: 多言語見出しの1行目だけ
                     hits = {i: a for i, a in cols.items() if a}
                     if len(hits) >= c.get("min_hits", 10):
                         header = hits; covered |= set(hits.values()); continue
@@ -76,6 +77,7 @@ def main(chain, pdf, out):
                     raw = row[c["name_col"]] if c["name_col"] < len(row) else ""
                     name = clean_name(raw)
                     if c.get("nfkc"): name = unicodedata.normalize("NFKC", name)
+                    if c.get("skip_none") and any(row[i] is None for i in header): continue   # 記号欄が読み取れていない行は判定しない（安全側）
                     marks = {header[i]: norm(row[i]) for i in header}
                     has_marks = any(marks.values())
                     if c.get("cat_rows") and name.startswith("【"):

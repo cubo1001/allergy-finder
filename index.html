@@ -235,7 +235,7 @@ function mallResult(m) {
     rows.push({ name, floor, fc, kids, si: chain ? stores.length : null });
     if (chain) stores.push({ chain, name, lat: m[2], lon: m[3], br: "", dist: null, floor });
   }
-  return { label: m[0], stores, mall: m, tenants: rows, src: T[1] };
+  return { label: T[0], stores, mall: m, tenants: rows, src: T[1] };
 }
 function distKm(a, b, c, d) {
   const R = 6371, r = Math.PI / 180;
@@ -382,7 +382,7 @@ function render() {
     else if (results?.error) res = `<div class="card" style="color:var(--warn)">${esc(results.error)}</div>`;
     else if (results?.pick) {
       res = `<h2>${esc(results.pickLabel)}</h2>` + (results.pick.length ? results.pick.map((x, i) => `
-        <div class="card store" data-mall="${i}"><div class="top"><div class="name">${esc(x.m[0])}</div>
+        <div class="card store" data-mall="${i}"><div class="top"><div class="name">${esc(x.m[5] != null ? TENANTS[x.m[5]][0] : x.m[0])}</div>
           <div class="count"><small>${x.d != null ? (x.d < 1 ? Math.round(x.d * 1000) + "m" : x.d.toFixed(1) + "km") : ""}</small></div></div>
           <div class="meta">${x.m[1] === "d" ? "百貨店" : "ショッピングモール"}${x.m[5] != null ? " ・ 公式の飲食店一覧あり" : ""}</div></div>`).join("")
         : `<div class="empty">見つかりませんでした。モール名で検索してみてください。</div>`);

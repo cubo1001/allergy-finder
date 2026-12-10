@@ -1,6 +1,6 @@
 // オフラインでも開けるように、アプリ本体をキャッシュする
-const CACHE = "allergy-finder-v14";
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./data.js", "./stores.js", "./malls.js"];
+const CACHE = "allergy-finder-v15";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./apple-touch-icon.png", "./data.js", "./stores.js", "./malls.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));

@@ -108,7 +108,7 @@ elif chain == "kourakuen":
 elif chain == "royalhost":
     # 表ではなくテキスト行：「品名 ｴﾈﾙｷﾞｰ たんぱく質 脂質 炭水化物 食塩 記号×29」。記号が次の行に続くことがある
     # 列順は見出しの x 座標で確認（カシューナッツ・キウイ・マカダミアは2段見出しで、えびの次・オレンジの次・豚肉の次）
-    # ● 含む / △ 製造元でのコンタミ / 調査中（ピスタチオ以外なら安全側で「含む」）
+    # ● 含む / △ 製造元でのコンタミ / 調査中（安全側で「含む」）
     ORDER = ["えび","カシューナッツ","かに","くるみ","小麦","そば","卵","乳","落花生","アーモンド","あわび","いか","いくら","オレンジ",
              "キウイフルーツ","牛肉","ごま","さけ","さば","大豆","鶏肉","バナナ","ピスタチオ","豚肉","マカダミアナッツ","もも","やまいも","りんご","ゼラチン"]
     TOK = {"-", "●", "△", "調査中"}
@@ -135,11 +135,11 @@ elif chain == "royalhost":
         if len(toks) != len(ORDER): print("skip", name, len(toks)); continue
         a = {}
         for al, t in zip(ORDER, toks):
-            if al not in ALL: continue
-            if t in ("●", "調査中"): a[al] = "c"
+            if al not in ALL and al != "ピスタチオ": continue
+            if t in ("●", "調査中"): a[al] = "c"   # 調査中は安全側で「含む」
             elif t == "△": a[al] = "x"
         add(name, cat, a)
-    covered, no_contam = ALL, False
+    covered, no_contam = ALL + ["ピスタチオ"], False
 elif chain in ("pepper", "ikinari"):
     # テキスト行「品名 記号×29」。○ 含む / △ 製造元でのコンタミ / ※ 魚醤由来（魚介類の列のみ）。旧品目表（まつたけあり・マカダミアなし）
     # ikinari（同じペッパーフードサービス）は28品目・〇／―。品名の先頭に飾り文字「2」が入る

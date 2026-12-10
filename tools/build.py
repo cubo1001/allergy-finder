@@ -16,7 +16,7 @@ META = [
  ("grazie","グラッチェガーデンズ","ファミレス","グラッチェガーデンズ",SKY+"010035","2026-12-03取得",SKYNOTE),
  ("aiya","藍屋","ファミレス","藍屋",SKY+"130001","2026-12-03取得",SKYNOTE),
  ("joyfull","ジョイフル","ファミレス","ジョイフル","https://www.joyfull.co.jp/cal_pdf/cal.pdf","2026-12-01","原材料のみ掲載。マカダミアナッツは未掲載"),
- ("royalhost","ロイヤルホスト","ファミレス","ロイヤルホスト","https://www.royalhost.jp/safety/product_infomation.html","2026-11-25","標準店の一覧（空港・限定店は別表）。店内の調理器具・食器・揚げ油は共用"),
+ ("royalhost","ロイヤルホスト","ファミレス","ロイヤルホスト","https://www.royalhost.jp/safety/product_infomation.html","2026-11-25","標準店の一覧（空港・限定店は別表）。店内の調理器具・食器・揚げ油は共用。ピスタチオが「調査中」の料理は含む扱い"),
  ("dennys","デニーズ","ファミレス","デニーズ","https://www.dennys.jp/safety/allergy/","2026-11-01","通常店の店内メニュー（新宿西口・赤坂駅前は別表）。原材料のみ掲載。調理器具・揚げ油は共用"),
  ("bigboy","ビッグボーイ","ファミレス","ビッグボーイ","https://www.bigboyjapan.co.jp/allergen/menu/list/","2026-11-24","ソースを選ぶメニューはソースごとに掲載（早稲田店・ステーキビッグボーイは別表）"),
  ("jolly","ジョリーパスタ","ファミレス","ジョリーパスタ","https://images.zensho.co.jp/materials/jolly-pasta/allergen/allergen.pdf","2026-12-01","調理器具・揚げ油は共用。パスタは共通の釜でゆでる（フェットチーネは卵を含む）。好みで使う調味料は含まず"),

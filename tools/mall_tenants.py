@@ -11,6 +11,15 @@ from concurrent.futures import ThreadPoolExecutor
 sys.stdout.reconfigure(encoding="utf-8")
 H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36", "Accept-Language": "ja"}
 
+# data.js にあるチェーンの店は、分類が「フーズ」「食品」でも飲食店として残す（ミスド・サーティワンなど）
+import os, unicodedata
+def _nrm(t): return re.sub(r"[\s・\-‐－ー〜~!！'’&＆.。、,()（）「」『』®]", "", unicodedata.normalize("NFKC", t or "").lower())
+_dj = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data.js")
+_ALIASES = [_nrm(a) for c in json.loads(re.search(r"window\.CHAINS = (.*);\n", open(_dj, encoding="utf-8").read()).group(1))
+            for a in c["brand"].split("|") + [c["name"]] if len(_nrm(a)) >= 2]
+def is_chain(name):
+    n = _nrm(name); return any(a in n for a in _ALIASES)
+
 def get(u, tries=3):
     for a in range(tries):
         try:
@@ -97,7 +106,9 @@ def lalaport(slug):
     _, t = get(u); res = []
     for nm, sub, fl in re.findall(r'<dt class="box-ttl">(.*?)</dt>\s*<dd class="box-sub">(.*?)</dd>\s*(?:<dd class="box-dtl ico-floor">(.*?)</dd>)?', t, re.S):
         sub = html.unescape(sub)
-        if not sub.startswith(("グルメ", "スイーツ", "カフェ")) or not EAT.search(sub): continue
+        nm_ = html.unescape(nm).strip()
+        if not sub.startswith(("グルメ", "スイーツ", "カフェ")): continue
+        if not (EAT.search(sub) or sub.strip() == "グルメ＆フーズ" or is_chain(nm_)): continue   # 「フーズ」だけの店は物販が多いので、チェーン店以外は除く
         res.append([html.unescape(nm).strip(), html.unescape(fl or "").strip(), 1 if "フードコート" in sub else 0, None])
     title = re.search(r"<title>(.*?)</title>", t, re.S).group(1)
     name = re.search(r"(ららぽーと[^|｜\s]*|LaLaport[^|｜]*)", title); name = name.group(1).strip() if name else slug
@@ -115,7 +126,7 @@ def ario(site):
     u = site.rstrip("/") + "/gourmet"; _, t = get(u); res = []
     for cls, nm in re.findall(r'<li class="([^"]*main-[^"]*)">\s*<a[^>]*href="[^"]+/shop/\d+/?".*?<p class="shop-name">(.*?)</p>', t, re.S):
         main = re.search(r"main-(\S+)", cls).group(1)
-        if main == "food": continue
+        if main == "food" and not is_chain(txt1(nm)): continue
         res.append([txt1(nm), "", 1 if main == "foodcourt" else 0, None])
     title = txt1(re.search(r"<title>(.*?)</title>", t, re.S).group(1))
     name = re.search(r"アリオ\S*?(?=[\s|｜]|$)|Ario\S*", title); name = name.group(0) if name else title
@@ -129,7 +140,7 @@ def aeontown(slug):
         if not cat or "グルメ" not in txt1(cat.group(1)): continue
         sub = txt1((re.search(r'<div class="sub-txt">(.*?)</div>', body, re.S) or [None, ""])[1])
         nm = re.search(r'<div class="main-txt">(.*?)</div>', body, re.S)
-        if not nm or (RETAIL.search(sub) and not re.search(r"カフェ|レストラン|フードコート|ファストフード|ファーストフード", sub)): continue
+        if not nm or (RETAIL.search(sub) and not re.search(r"カフェ|レストラン|フードコート|ファストフード|ファーストフード", sub) and not is_chain(txt1(nm.group(1)))): continue
         fl = txt1((re.search(r'<div class="floor">(.*?)</div>', body, re.S) or [None, ""])[1])
         res.append([txt1(nm.group(1)), fl, 1 if "フードコート" in sub else None, None])
     _, top = get(f"https://www.aeontown.co.jp/{slug}/index.html")
@@ -145,7 +156,7 @@ def youme(slug):
         if not cats or not nm: continue
         fl = re.search(r'<li class="floor">(.*?)</li>', cats.group(1), re.S)
         sub = " ".join(txt1(x) for x in re.findall(r"<li>(.*?)</li>", cats.group(1), re.S))
-        if RETAIL.search(sub) and not re.search(r"カフェ|レストラン|フードコート", sub): continue
+        if RETAIL.search(sub) and not re.search(r"カフェ|レストラン|フードコート", sub) and not is_chain(txt1(nm.group(1))): continue
         res.append([txt1(nm.group(1)), txt1(fl.group(1)) if fl else "", 1 if "フードコート" in sub else None, None])
     name = re.search(r'alt="(ゆめタウン[^"]*|ゆめモール[^"]*|LECT[^"]*)"', t)
     return u, name.group(1) if name else slug, zip_addr(t), res
@@ -199,5 +210,17 @@ def main():
     json.dump(out, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     print("malls", len(out), "tenants", sum(len(m["t"]) for m in out))
 
+def lalaport_all(outp):
+    out = []
+    _, top = get("https://mitsui-shopping-park.com/lalaport/")
+    for slug in sorted(set(re.findall(r'href="/lalaport/([a-z0-9\-]+)/"', top)) - {"special", "common"}):
+        try: src, name, addr, t = lalaport(slug)
+        except Exception as e: print("--", slug, e); continue
+        print(name, len(t), sum(1 for x in t if x[2] == 1), flush=True)
+        out.append({"mall": name, "addr": addr, "src": src, "t": t}); time.sleep(1)
+    json.dump(out, open(outp, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    print("malls", len(out), "tenants", sum(len(m["t"]) for m in out))
+
 if sys.argv[1] == "--extra": extra(sys.argv[2])
+elif sys.argv[1] == "--lalaport": lalaport_all(sys.argv[2])
 else: main()

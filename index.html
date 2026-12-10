@@ -364,7 +364,7 @@ function bindPicker() {
   const st = document.getElementById("strict");
   if (st) st.onchange = () => { s.strict = st.checked; save(); rerender(); };
 }
-const NOTICE = `<div class="notice">⚠️ 各チェーンの公式アレルゲン情報をもとにした目安です。メニューや原材料は変わることがあります。<b>注文前に必ずお店で確認してください。</b>症状が重い方は医師にご相談ください。</div>`;
+const NOTICE = `<div class="notice">⚠️ 各チェーンの公式アレルゲン情報をもとにした目安です。メニューや原材料は変わることがあります。<b>注文前に必ずお店で確認してください。</b>症状が重い方は医師にご相談ください。 <a href="privacy.html">ご利用にあたって・プライバシー</a></div>`;
 
 // ---------- 画面 ----------
 function render() {

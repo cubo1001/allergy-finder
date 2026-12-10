@@ -318,6 +318,7 @@ function tenantList(r, avoid) {
   };
   return sec("🍜 フードコート", r.tenants.filter(x => x.fc === 1)) + sec("🍽 レストラン・カフェなど", r.tenants.filter(x => x.fc === 0)) +
     sec("🍴 飲食店（フードコート・レストランの区別なし）", r.tenants.filter(x => x.fc == null)) +
+    sec("🥡 持ち帰り・スイーツなど", r.tenants.filter(x => x.fc === 2)) +
     `<p class="foot">店舗一覧：<a href="${esc(r.src)}" target="_blank" rel="noopener">モール公式サイト</a>（${esc(window.TENANTS_UPDATED || "")}時点）。メニュー判定は各チェーンの公式アレルゲン情報（チェーン共通。モール内の店舗限定メニューは含まれないことがあります）。</p>`;
 }
 function mallList(r, avoid) {

@@ -118,9 +118,10 @@
 <script src="stores.js"></script>
 <script src="malls.js"></script>
 <script>
-const A = window.ALLERGENS;                       // 28品目
-const REQUIRED = A.slice(0, 8);
-const RECOMMENDED = A.slice(8);
+const A = window.ALLERGENS;                       // 29品目（2026年4月改正）
+const MANDATORY = ["卵","乳","小麦","えび","かに","そば","落花生","くるみ","カシューナッツ"];   // 表示義務（特定原材料）。名前で分ける（古い data.js が残っていても崩れない）
+const REQUIRED = MANDATORY.filter(n => A.includes(n));
+const RECOMMENDED = A.filter(n => !MANDATORY.includes(n));
 const LEVELS = ["", "少量可", "除去"];
 const KEY = "allergy-notebook-v1";
 const PREFS = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
@@ -146,7 +147,7 @@ function go(v) { view = v; render(); window.scrollTo(0, 0); }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 
 // ---------- 判定 ----------
-// 選んだアレルゲン（28品目のindex）
+// 選んだアレルゲン（29品目のindex）
 function avoidIdx() { return state.search.avoid.map(n => A.indexOf(n)).filter(i => i >= 0); }
 // item = [名前, 分類, 含むidx[], 混入idx[]]
 function judge(chain, item, avoid) {
@@ -339,7 +340,7 @@ function allergenPicker() {
     ${membersHtml}
     <h2>避けたい食材 <small>（${s.avoid.length ? s.avoid.length + "品目を選択中" : "タップで選択"}）</small></h2>
     <div class="chips">${REQUIRED.map(chip).join("")}</div>
-    <details ${RECOMMENDED.some(n => s.avoid.includes(n)) ? "open" : ""}><summary>そのほかの20品目</summary>
+    <details ${RECOMMENDED.some(n => s.avoid.includes(n)) ? "open" : ""}><summary>そのほかの${RECOMMENDED.length}品目</summary>
       <div class="chips">${RECOMMENDED.map(chip).join("")}</div></details>
     <label class="check"><input type="checkbox" id="strict" ${s.strict ? "checked" : ""}>
       <span>混入の可能性があるもの（同じ調理器具・揚げ油・工場ラインなど）も除く</span></label>`;
@@ -570,8 +571,8 @@ function render() {
       <label style="display:block;margin-bottom:12px"><span class="meta">名前</span>
         <input type="text" id="name" value="${esc(draft.name)}" placeholder="例：はなこ" maxlength="30"></label>
       <p class="meta">タップするたびに「除去」→「少量可」→「なし」と切り替わります。お店さがしでは「除去」の食材を避けます。</p>
-      <h2>特定原材料 <small>（表示義務 8品目）</small></h2><div class="grid">${REQUIRED.map(btn).join("")}</div>
-      <h2>特定原材料に準ずるもの <small>（表示推奨 20品目）</small></h2><div class="grid">${RECOMMENDED.map(btn).join("")}</div>
+      <h2>特定原材料 <small>（表示義務 ${REQUIRED.length}品目）</small></h2><div class="grid">${REQUIRED.map(btn).join("")}</div>
+      <h2>特定原材料に準ずるもの <small>（表示推奨 ${RECOMMENDED.length}品目）</small></h2><div class="grid">${RECOMMENDED.map(btn).join("")}</div>
       <h2>その他の食品 <small>（メモ用・お店さがしの判定には使われません）</small></h2>
       <div class="row"><input type="text" id="customName" placeholder="例：トマト" maxlength="30"><button id="customAdd" style="flex:none">追加</button></div>
       <div>${draft.custom.map((c, i) => `<div class="menu-item"><span>${esc(c.name)}</span><span class="row" style="flex:none">

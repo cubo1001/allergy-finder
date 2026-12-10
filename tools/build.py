@@ -2,7 +2,7 @@
 import sys, json, os, re, html
 sys.stdout.reconfigure(encoding="utf-8")
 OUT, DEST = sys.argv[1], sys.argv[2]
-ALL = ["卵","乳","小麦","えび","かに","そば","落花生","くるみ","アーモンド","あわび","いか","いくら","オレンジ","カシューナッツ","キウイフルーツ","牛肉","ごま","さけ","さば","大豆","鶏肉","バナナ","豚肉","マカダミアナッツ","もも","やまいも","りんご","ゼラチン"]
+ALL = ["卵","乳","小麦","えび","かに","そば","落花生","くるみ","カシューナッツ","アーモンド","あわび","いか","いくら","オレンジ","キウイフルーツ","牛肉","ごま","さけ","さば","大豆","鶏肉","バナナ","ピスタチオ","豚肉","マカダミアナッツ","もも","やまいも","りんご","ゼラチン"]   # 2026年4月改正：義務9品目（カシューナッツ追加）＋推奨20品目（ピスタチオ追加）
 SKY = "https://allergy.skylark.co.jp/scene_irregular?brand="
 SKYNOTE = "店内メニュー。公開は特定原材料9品目のみ（混入の可能性は非公開）。選択ソース・ドレッシング等は別記載"
 META = [
@@ -22,7 +22,7 @@ META = [
  ("jolly","ジョリーパスタ","ファミレス","ジョリーパスタ","https://images.zensho.co.jp/materials/jolly-pasta/allergen/allergen.pdf","2026-12-01","調理器具・揚げ油は共用。パスタは共通の釜でゆでる（フェットチーネは卵を含む）。好みで使う調味料は含まず"),
  ("stm_kamakura","鎌倉パスタ","ファミレス","鎌倉パスタ|生麺専門鎌倉パスタ","https://www.saint-marc-hd.jp/allergy_check/","2026-12-04取得","混入の可能性は非公開（共通の設備で調理するものあり）"),
  ("stm_saintmarc","サンマルク","ファミレス","サンマルク","https://www.saint-marc-hd.jp/allergy_check/","2026-12-04取得","混入の可能性は非公開（共通の設備で調理するものあり）"),
- ("sato","和食さと","ファミレス","和食さと","https://www.sato-res.com/pages/sato-allergy","2026-12-03","公開は特定原材料8品目のみ。卓上調味料は含まず（醤油に小麦）。麺は共通の釜でゆでる"),
+ ("sato","和食さと","ファミレス","和食さと","https://www.sato-res.com/pages/sato-allergy","2026-12-03","公開は改正前の特定原材料8品目のみ（カシューナッツは情報なし）。卓上調味料は含まず（醤油に小麦）。麺は共通の釜でゆでる"),
  ("mcd","マクドナルド","ファストフード","マクドナルド","https://www.mcdonalds.co.jp/quality/allergy_Nutrition/allergy/","2026-12-02取得","揚げ油の原材料も「含む」として扱っています"),
  ("mos","モスバーガー","ファストフード","モスバーガー","https://www.mos.jp/menu/pdf/allergy.pdf","2026-11-11",""),
  ("zetteria","ゼッテリア","ファストフード","ゼッテリア","https://images.zensho.co.jp/materials/zetteria/allergen/allergen.pdf","2026-12-02",""),
@@ -57,7 +57,7 @@ META = [
  ("kagetsu","らあめん花月嵐","麺・中華","らあめん花月嵐|花月嵐","https://www.kagetsu.co.jp/menu/allergen","2026-12-02","混入の可能性は非公開（麺工場でそばを使用）。旧品目表でマカダミアナッツは未掲載"),
  ("shabuyo","しゃぶ葉","焼肉・ステーキ・しゃぶしゃぶ","しゃぶ葉",SKY+"190010","2026-12-03取得",SKYNOTE),
  ("ichiban","熟成焼肉いちばん","焼肉・ステーキ・しゃぶしゃぶ","熟成焼肉いちばん","https://images.zensho.co.jp/materials/jukusei-ichiban/allergen/allergen.pdf","2026-12-01",""),
- ("yakinikuking","焼肉きんぐ","焼肉・ステーキ・しゃぶしゃぶ","焼肉きんぐ","https://www.yakiniku-king.jp/allergy/yakiniku-king-allergy.pdf","2026-11-11","公開は特定原材料8品目のみ（混入の可能性は非公開）"),
+ ("yakinikuking","焼肉きんぐ","焼肉・ステーキ・しゃぶしゃぶ","焼肉きんぐ","https://www.yakiniku-king.jp/allergy/yakiniku-king-allergy.pdf","2026-11-11","公開は改正前の特定原材料8品目のみ（カシューナッツは情報なし。混入の可能性は非公開）"),
  ("gyukaku","牛角","焼肉・ステーキ・しゃぶしゃぶ","牛角","https://www.gyukaku.ne.jp/allergy/","2026-11-27","原材料のみ掲載（北海道・大分・熊本は別表）"),
  ("kuidon","くいどん","焼肉・ステーキ・しゃぶしゃぶ","くいどん","https://kuidon.kisoji.co.jp/allergen.html","2026-07-21","原材料のみ掲載"),
  ("kisoji","木曽路","焼肉・ステーキ・しゃぶしゃぶ","木曽路","https://shabu-shabu.kisoji.co.jp/allergy.html","2026-12-04取得","原材料のみ掲載。香の物・アイス・先付は含まず"),
@@ -98,7 +98,7 @@ for cid, name, genre, brand, url, upd, note in META:
             if m["a"].get(al) != "c": m["a"][al] = v
     items = []
     for m in merged.values():
-        # c: 含む(28品目のindex)、x: 混入の可能性
+        # c: 含む(29品目のindex)、x: 混入の可能性
         items.append([m["n"], m["c"], [ALL.index(a) for a,v in m["a"].items() if v=="c"], [ALL.index(a) for a,v in m["a"].items() if v=="x"]])
     covered = [ALL.index(a) for a in d["covered"] if a in ALL]
     chains.append({"id":cid,"name":name,"genre":genre,"brand":brand,"url":url,"updated":upd,"note":note,
